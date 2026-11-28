@@ -186,6 +186,73 @@ function eyesSVG(sp, g, eye, mood, elder) {
   const r = elder ? 9 : 10;
   return `<g class="p-blink">${[a, b].map((x) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"${st}/><circle cx="${x + 1}" cy="${y + 1}" r="${r * 0.6}" fill="${eye}"/><circle cx="${x + 1}" cy="${y + 1}" r="${r * 0.3}" fill="${INK}"/><circle cx="${x + 3}" cy="${y - 2}" r="1.6" fill="#fff"/>`).join("")}</g>`;
 }
+// Calm little activities for lessons. Drawn inside the Maniac's own coordinates, so they fit every
+// body type, age, hat and shirt. Each can swap the eyes and/or mouth and add props in front.
+export const ACTS = ["eat", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly"];
+function actParts(act, g, eye) {
+  const [a, b] = g.ex, y = g.eyeY, m = g.mouthY, rx = b + 16;
+  const smile = `<path d="M52 ${m} Q60 ${m + 7} 68 ${m}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  const happyEyes = [a, b].map((x) => `<path d="M${x - 9} ${y + 2} Q${x} ${y - 9} ${x + 9} ${y + 2}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/>`).join("");
+  const lookDown = [a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><circle cx="${x}" cy="${y + 4}" r="6" fill="${eye}"/><circle cx="${x}" cy="${y + 5}" r="3" fill="${INK}"/><path d="M${x - 10} ${y - 3} Q${x} ${y - 8} ${x + 10} ${y - 3}" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`).join("");
+  switch (act) {
+    case "eat": {
+      // Little bites: the mouth opens, a chunk of the wing disappears, chew chew, repeat. Then a fresh wing.
+      const wx = 70, wy = m - 1;
+      return {
+        mouth: `<g class="a-closed">${smile}<path d="M50 ${m - 1} Q53 ${m - 4} 56 ${m - 1}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" opacity=".5"/></g><g class="a-open"><ellipse cx="60" cy="${m + 2}" rx="7" ry="6" fill="${INK}"/><ellipse cx="60" cy="${m + 5}" rx="4" ry="2.5" fill="#ff7eb6"/></g>`,
+        front: `<g class="a-wing" style="transform-origin:${wx + 20}px ${wy}px">
+          <rect x="${wx + 22}" y="${wy - 2}" width="9" height="4" rx="2" fill="#f4ead7"/><circle cx="${wx + 32}" cy="${wy - 2}" r="2.6" fill="#f4ead7"/><circle cx="${wx + 32}" cy="${wy + 2}" r="2.6" fill="#f4ead7"/>
+          <g class="a-c3"><circle cx="${wx + 17}" cy="${wy}" r="6.5" fill="#c8742a"/></g><g class="a-c2"><circle cx="${wx + 10}" cy="${wy}" r="7" fill="#c8742a"/><path d="M${wx + 6} ${wy - 3} Q${wx + 10} ${wy - 6} ${wx + 14} ${wy - 3}" stroke="#e8a35a" stroke-width="2" fill="none" stroke-linecap="round"/></g><g class="a-c1"><circle cx="${wx + 3}" cy="${wy}" r="6.5" fill="#c8742a"/></g>
+        </g><circle class="a-crumb" cx="62" cy="${m + 8}" r="1.5" fill="#c8742a"/><circle class="a-crumb" style="animation-delay:-2.6s" cx="58" cy="${m + 8}" r="1.3" fill="#e8a35a"/>`,
+      };
+    }
+    case "sip": return {
+      mouth: `<ellipse cx="60" cy="${m + 2}" rx="3.5" ry="3" fill="${INK}"/>`,
+      front: `<g class="a-sipbox"><path d="M61 ${m + 1} L70 ${m - 10} L74 ${m - 10}" fill="none" stroke="#f2f4f8" stroke-width="2.5" stroke-linecap="round"/><rect x="68" y="${m - 8}" width="16" height="20" rx="2" fill="#4b98f7" stroke="${INK}" stroke-width="1.5"/><rect x="70" y="${m - 2}" width="12" height="9" rx="1.5" fill="#fff"/><circle cx="76" cy="${m + 2.5}" r="3" fill="#ff8a1f"/></g>
+        <ellipse class="a-puff" cx="${a - 12}" cy="${g.cheekY}" rx="6.5" ry="4.5" fill="#ff7eb6" opacity=".55"/>`,
+    };
+    case "bubble": return {
+      mouth: `<path d="M55 ${m + 1} Q60 ${m + 4} 65 ${m + 1}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`,
+      front: `<g class="a-bub" style="transform-origin:60px ${m + 2}px"><circle cx="60" cy="${m + 2}" r="11" fill="#ff9ccb" opacity=".85" stroke="#ff7eb6" stroke-width="1.5"/><ellipse cx="56" cy="${m - 3}" rx="3" ry="2" fill="#fff" opacity=".8"/></g>`,
+    };
+    case "read": return {
+      eyes: lookDown,
+      front: `<g class="a-book"><path d="M38 ${m + 10} L60 ${m + 14} L82 ${m + 10} L82 ${m + 28} L60 ${m + 32} L38 ${m + 28} Z" fill="#4b98f7" stroke="${INK}" stroke-width="1.5"/><path d="M40 ${m + 9} L60 ${m + 13} L60 ${m + 30} L40 ${m + 26} Z" fill="#fff"/><path d="M80 ${m + 9} L60 ${m + 13} L60 ${m + 30} L80 ${m + 26} Z" fill="#f4f6fa"/>
+        <path d="M44 ${m + 15} L56 ${m + 17} M44 ${m + 19} L56 ${m + 21} M64 ${m + 17} L76 ${m + 15} M64 ${m + 21} L76 ${m + 19}" stroke="#c9d3e3" stroke-width="1.5"/><path class="a-page" style="transform-origin:60px ${m + 20}px" d="M60 ${m + 13} L78 ${m + 9.5} L78 ${m + 26.5} L60 ${m + 30} Z" fill="#fff" stroke="#c9d3e3" stroke-width="1"/></g>`,
+    };
+    case "music": return {
+      eyes: happyEyes,
+      front: `<path d="M${a - 16} ${y + 2} C${a - 16} ${g.top - 20} ${b + 16} ${g.top - 20} ${b + 16} ${y + 2}" fill="none" stroke="#2c3e75" stroke-width="5" stroke-linecap="round"/><rect x="${a - 22}" y="${y - 6}" width="10" height="16" rx="5" fill="#e2543e"/><rect x="${b + 12}" y="${y - 6}" width="10" height="16" rx="5" fill="#e2543e"/>
+        <text class="a-note" x="${rx + 4}" y="${y - 4}" font-family="Fredoka,sans-serif" font-weight="700" font-size="13" fill="#8d5bd6">♪</text><text class="a-note" style="animation-delay:-1.5s" x="${rx + 10}" y="${y + 6}" font-family="Fredoka,sans-serif" font-weight="700" font-size="11" fill="#4b98f7">♫</text>`,
+    };
+    case "hearts": return {
+      eyes: happyEyes,
+      mouth: `<path d="M53 ${m - 1} Q60 ${m + 8} 67 ${m - 1}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`,
+      front: `<ellipse cx="${a - 12}" cy="${g.cheekY}" rx="7" ry="4" fill="#ff5c9a" opacity=".55"/><ellipse cx="${b + 12}" cy="${g.cheekY}" rx="7" ry="4" fill="#ff5c9a" opacity=".55"/>
+        ${[0, 1, 2].map((i) => `<g transform="translate(${rx - 2 + i * 4} ${y - 8})"><path class="a-heart" style="animation-delay:${-i * 1.4}s" d="M0 3 C0 -1 5 -1 5 2 C5 -1 10 -1 10 3 C10 7 5 9 5 11 C5 9 0 7 0 3 Z" fill="#ff5c9a"/></g>`).join("")}`,
+    };
+    case "yawn": return {
+      mouth: `<g class="a-closed2">${smile}</g><g class="a-yawn" style="transform-origin:60px ${m + 2}px"><ellipse cx="60" cy="${m + 3}" rx="6" ry="8" fill="${INK}"/><ellipse cx="60" cy="${m + 7}" rx="3.5" ry="2.5" fill="#ff7eb6"/></g>`,
+      eyes: `<g class="a-eyesopen">${[a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><circle cx="${x + 1}" cy="${y + 1}" r="6" fill="${eye}"/><circle cx="${x + 1}" cy="${y + 1}" r="3" fill="${INK}"/><circle cx="${x + 3}" cy="${y - 2}" r="1.6" fill="#fff"/>`).join("")}</g><g class="a-eyesshut">${[a, b].map((x) => `<path d="M${x - 8} ${y} Q${x} ${y - 6} ${x + 8} ${y}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`).join("")}</g>`,
+    };
+    case "wave": return {
+      eyes: happyEyes,
+      front: `<g class="a-paw" style="transform-origin:${rx}px ${m + 12}px"><path d="M${rx} ${m + 12} L${rx + 8} ${m - 6}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".0"/><ellipse cx="${rx + 9}" cy="${m - 8}" rx="7" ry="8" fill="#fff" stroke="${INK}" stroke-width="2"/><path d="M${rx + 5} ${m - 13} L${rx + 5} ${m - 9} M${rx + 9} ${m - 14} L${rx + 9} ${m - 10} M${rx + 13} ${m - 13} L${rx + 13} ${m - 9}" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/></g>`,
+    };
+    case "stars": return {
+      eyes: [a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><path class="a-star" style="transform-origin:${x}px ${y}px" d="M${x} ${y - 7} L${x + 2} ${y - 2} L${x + 7} ${y - 1} L${x + 3} ${y + 2.5} L${x + 4.5} ${y + 7.5} L${x} ${y + 4.5} L${x - 4.5} ${y + 7.5} L${x - 3} ${y + 2.5} L${x - 7} ${y - 1} L${x - 2} ${y - 2} Z" fill="#f2c94c" stroke="${INK}" stroke-width="1"/>`).join(""),
+      mouth: `<path d="M51 ${m - 2} Q60 ${m + 9} 69 ${m - 2} Z" fill="${INK}"/>`,
+    };
+    case "balloon": return {
+      front: `<path class="a-string" d="M${rx - 2} ${m + 6} Q${rx + 6} ${y} ${rx + 4} ${g.top - 8}" fill="none" stroke="#c9d3e3" stroke-width="1.5"/><g class="a-balloon" style="transform-origin:${rx + 4}px ${g.top - 8}px"><ellipse cx="${rx + 4}" cy="${g.top - 20}" rx="10" ry="12" fill="#e2543e"/><path d="M${rx + 2} ${g.top - 8} L${rx + 4} ${g.top - 10} L${rx + 6} ${g.top - 8} Z" fill="#e2543e"/><ellipse cx="${rx}" cy="${g.top - 25}" rx="2.5" ry="4" fill="#fff" opacity=".6"/></g>`,
+    };
+    case "butterfly": return {
+      eyes: [a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><circle cx="${x + 2}" cy="${y - 3}" r="6" fill="${eye}"/><circle cx="${x + 2}" cy="${y - 4}" r="3" fill="${INK}"/><circle cx="${x + 4}" cy="${y - 6}" r="1.5" fill="#fff"/>`).join(""),
+      front: `<g class="a-fly"><g class="a-flap" style="transform-origin:0 0"><path d="M0 0 C-8 -10 -12 -2 -6 2 C-10 6 -4 10 0 3 Z" fill="#8d5bd6"/><path d="M0 0 C8 -10 12 -2 6 2 C10 6 4 10 0 3 Z" fill="#45d0c6"/></g><path d="M0 -3 L0 5" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/></g>`,
+    };
+  }
+  return {};
+}
 function mouthSVG(g, mood) {
   const y = g.mouthY;
   if (mood === "happy") return `<path d="M47 ${y - 4} Q60 ${y + 18} 73 ${y - 4} Z" fill="${INK}"/><path d="M53 ${y + 5} Q60 ${y + 10} 67 ${y + 5} Q60 ${y + 14} 53 ${y + 5} Z" fill="#ff7eb6"/>`;
@@ -354,8 +421,10 @@ export function petSVG(p, opts = {}) {
   const hurtBits = !hurt ? "" : `<ellipse cx="${g.ex[1] + 10}" cy="${g.cheekY + 2}" rx="7" ry="5" fill="#7b3fa8" opacity=".75"/><ellipse cx="${g.ex[1] + 9}" cy="${g.cheekY + 1}" rx="3.5" ry="2.5" fill="#c084fc" opacity=".8"/>`
     + (hurt >= 2 ? `<g transform="translate(${g.ex[0] - 4} ${g.eyeY - 15}) rotate(-28)"><rect x="-14" y="-5" width="28" height="10" rx="5" fill="#f3d2a8" stroke="${INK}" stroke-width="1.6"/><rect x="-5" y="-5" width="10" height="10" fill="#e9b98a"/><circle cx="-2" cy="-2" r=".9" fill="${INK}" opacity=".5"/><circle cx="2" cy="2" r=".9" fill="${INK}" opacity=".5"/><circle cx="2" cy="-2" r=".9" fill="${INK}" opacity=".5"/><circle cx="-2" cy="2" r=".9" fill="${INK}" opacity=".5"/></g>` : "")
     + (hurt >= 3 ? `<g class="p-dizzy" style="transform-origin:60px ${g.top - 4}px">${[0, 120, 240].map((a) => `<path transform="rotate(${a} 60 ${g.top - 4}) translate(0 -2)" d="M82 ${g.top - 6} L84 ${g.top - 1} L89 ${g.top} L84 ${g.top + 1} L82 ${g.top + 6} L80 ${g.top + 1} L75 ${g.top} L80 ${g.top - 1} Z" fill="#f2c94c"/>`).join("")}</g>` : "");
-  const inner = `${hideHair ? "" : mv(hp.back)}${bodySVG(sp, p.skin)}${top}${cheeks}${blank ? "" : eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle") ? "" : mouthSVG(g, mood)}${blank ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
-    ${glassesId && mood !== "sleep" ? `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>` : ""}${hat ? mv(hatSVG(hat)) : ""}${hurtBits}`;
+  const act = !blank && mood === "idle" && opts.act ? actParts(opts.act, g, p.eye) : {};
+  const butterflyTop = opts.act === "butterfly" ? `<g class="a-flypath" style="--top:${g.top - 6}px">${act.front}</g>` : "";
+  const inner = `${hideHair ? "" : mv(hp.back)}${bodySVG(sp, p.skin)}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
+    ${glassesId && mood !== "sleep" ? `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>` : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
   const scale = { baby: 0.6, kid: 0.74, teen: 0.88 }[stage] || 1;
   const moveCls = mood === "happy" ? "p-jump" : mood === "yikes" ? "p-shiver" : mood === "sleep" ? "p-breathe" : `p-${sp}${elder ? " p-slow" : ""}`;
   const extras = (mood === "yikes" ? `<path class="p-drop" d="M98 46 Q104 56 98 60 Q92 56 98 46 Z" fill="#9cc8f5"/>` : "")

@@ -1024,7 +1024,6 @@ details summary{list-style:revert}
 @keyframes iSway2{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 .idle-admire{animation:iAdmire 4s ease-in-out infinite}
 @keyframes iAdmire{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-2px) rotate(-3deg)}60%{transform:translateY(-2px) rotate(3deg)}}
-.idle-snack{animation:iSnack 3.6s ease-in-out infinite}
 @keyframes iSnack{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-3deg) translateY(1px)}80%{transform:rotate(0)}}
 .idle-toy{animation:iFloat 6s ease-in-out infinite}
 .idle-dance{animation:iDance2 3.4s ease-in-out infinite}
@@ -1047,7 +1046,60 @@ details summary{list-style:revert}
 .pprop.think b{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:dots 1.8s ease-in-out infinite}
 .pprop.think b:nth-child(2){animation-delay:.3s}.pprop.think b:nth-child(3){animation-delay:.6s}
 @keyframes dots{0%,100%{opacity:.25}50%{opacity:1}}
-@media (prefers-reduced-motion: reduce){.pprop{animation:none !important}}
+/* Calm activities drawn inside the Maniac (pet.mjs ACTS). Small, slow moves only. */
+.pet [class^="a-"]{transform-box:view-box}
+.idle-eat{animation:iChew 6s ease-in-out infinite}
+@keyframes iChew{0%,14%,30%,39%,55%,64%,80%,100%{transform:translateY(0)}18%,26%,43%,51%,68%,76%{transform:translateY(-1.5px)}22%,47%,72%{transform:translateY(0)}}
+.a-open{opacity:0;animation:aOpen 6s infinite}.a-closed{animation:aClosed 6s infinite}
+@keyframes aOpen{0%,7.9%{opacity:0}8%,12%{opacity:1}12.1%,32.9%{opacity:0}33%,37%{opacity:1}37.1%,57.9%{opacity:0}58%,62%{opacity:1}62.1%,100%{opacity:0}}
+@keyframes aClosed{0%,7.9%{opacity:1}8%,12%{opacity:0}12.1%,32.9%{opacity:1}33%,37%{opacity:0}37.1%,57.9%{opacity:1}58%,62%{opacity:0}62.1%,100%{opacity:1}}
+.a-c1{animation:aC1 6s infinite}.a-c2{animation:aC2 6s infinite}.a-c3{animation:aC3 6s infinite}
+@keyframes aC1{0%,11.9%{opacity:1}12%,91.9%{opacity:0}92%,100%{opacity:1}}
+@keyframes aC2{0%,36.9%{opacity:1}37%,91.9%{opacity:0}92%,100%{opacity:1}}
+@keyframes aC3{0%,61.9%{opacity:1}62%,91.9%{opacity:0}92%,100%{opacity:1}}
+.a-wing{animation:aWing 6s ease-in-out infinite}
+@keyframes aWing{0%{transform:translateX(0)}8%,12%{transform:translateX(-3px)}16%,30%{transform:translateX(-5px)}33%,37%{transform:translateX(-9px)}41%,55%{transform:translateX(-11px)}58%,62%{transform:translateX(-16px)}68%,84%{transform:translateX(-6px) rotate(-8deg)}90%,100%{transform:translateX(0)}}
+.a-crumb{opacity:0;animation:aCrumb 2.5s ease-in infinite}
+@keyframes aCrumb{0%,40%{opacity:0;transform:translateY(0)}45%{opacity:1}100%{opacity:0;transform:translateY(12px)}}
+.idle-sip{animation:iFloat 6s ease-in-out infinite}
+.a-sipbox{animation:aSip 4s ease-in-out infinite}
+@keyframes aSip{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
+.a-puff{animation:aPuff 2s ease-in-out infinite}
+@keyframes aPuff{0%,100%{opacity:.35}50%{opacity:.7}}
+.idle-bubble{animation:iFloat 6s ease-in-out infinite}
+.a-bub{animation:aBub 5s ease-in infinite}
+@keyframes aBub{0%,10%{transform:scale(.15);opacity:.9}75%{transform:scale(1);opacity:.9}80%{transform:scale(1.15);opacity:0}100%{transform:scale(.15);opacity:0}}
+.idle-read{animation:iRead 6s ease-in-out infinite}
+@keyframes iRead{0%,100%{transform:rotate(0)}50%{transform:rotate(2deg)}}
+.a-page{animation:aPage 6s ease-in-out infinite}
+@keyframes aPage{0%,70%{transform:scaleX(1)}80%,100%{transform:scaleX(-1)}}
+.idle-music{animation:iBob 1.6s ease-in-out infinite}
+@keyframes iBob{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg) translateY(-1px)}}
+.a-note{animation:aRise 3s ease-out infinite}
+@keyframes aRise{0%{opacity:0;transform:translateY(4px)}20%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+.idle-hearts{animation:iFloat 5s ease-in-out infinite}
+.a-heart{animation:aHeart 4.2s ease-out infinite}
+@keyframes aHeart{0%{opacity:0;transform:translateY(4px) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-18px) scale(1)}}
+.idle-yawn{animation:iYawn 7s ease-in-out infinite}
+@keyframes iYawn{0%,28%,52%,100%{transform:scaleY(1)}38%,44%{transform:scaleY(1.04)}}
+.a-yawn,.a-eyesshut{opacity:0;animation:aYawn 7s infinite}.a-closed2,.a-eyesopen{animation:aNoYawn 7s infinite}
+@keyframes aYawn{0%,29.9%{opacity:0}30%,50%{opacity:1}50.1%,100%{opacity:0}}
+@keyframes aNoYawn{0%,29.9%{opacity:1}30%,50%{opacity:0}50.1%,100%{opacity:1}}
+.idle-wave{animation:iFloat 6s ease-in-out infinite}
+.a-paw{animation:aPaw 2.4s ease-in-out infinite}
+@keyframes aPaw{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(14deg)}}
+.idle-stars{animation:iAdmire 4s ease-in-out infinite}
+.a-star{animation:aStar 1.8s ease-in-out infinite}
+@keyframes aStar{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.2) rotate(12deg)}}
+.idle-balloon{animation:iFloat 6s ease-in-out infinite}
+.a-balloon{animation:aBalloon 4s ease-in-out infinite}
+@keyframes aBalloon{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.idle-butterfly{animation:iFloat 6s ease-in-out infinite}
+.a-fly{animation:aFly 9s ease-in-out infinite}
+@keyframes aFly{0%{transform:translate(112px,calc(var(--top) - 34px))}20%{transform:translate(90px,calc(var(--top) - 20px))}38%,70%{transform:translate(60px,var(--top))}85%{transform:translate(28px,calc(var(--top) - 28px))}100%{transform:translate(112px,calc(var(--top) - 34px))}}
+.a-flap{animation:aFlap .35s ease-in-out infinite}
+@keyframes aFlap{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.35)}}
+@media (prefers-reduced-motion: reduce){.pprop,.pet [class^="a-"]{animation:none !important}.a-open,.a-yawn,.a-eyesshut{opacity:0}}
 
 /* ===== Boss Battle v3 ===== */
 .btimer{height:8px;border-radius:99px;background:var(--raised);overflow:hidden}
