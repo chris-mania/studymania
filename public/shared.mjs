@@ -299,9 +299,31 @@ function catchUpPlan(course, cards, progress, today) {
   return { lessons: bigLessons, plan: bigPlan };
 }
 
+// Tricky-word lessons: once every lesson is learned and the exam is still coming, each day gets one short
+// lesson of 3-4 of your shakiest tricky words (missed before and not mastered yet). Once you really know
+// a word (mastered), it leaves this list for good. Not enough tricky ones? Your weakest other words fill in.
+export function drillPick(cards, progress, today, n = 4) {
+  const learned = cards.filter((c) => progress[c.id]?.learned_at);
+  const score = (c) => mastery(progress[c.id], today) ?? 0;
+  const tricky = learned.filter((c) => isTricky(progress[c.id]) && score(c) < 8.5).sort((a, b) => score(a) - score(b));
+  const weak = learned.filter((c) => !tricky.includes(c) && score(c) < 6.5).sort((a, b) => score(a) - score(b));
+  const pool = tricky.concat(weak).slice(0, n);
+  return pool.length >= 2 ? pool : [];
+}
+export const trickyLeft = (cards, progress, today) => cards.filter((c) => progress[c.id]?.learned_at && isTricky(progress[c.id]) && (mastery(progress[c.id], today) ?? 0) < 8.5).length;
+function withDrill(course, cards, progress, today, p) {
+  if (course.archived || !isDay(course.exam_date) || daysBetween(today, course.exam_date) < 0) return p;
+  if (p.phase !== "review" || p.left || p.perDay || !cards.length) return p;
+  const done = course.drill_day === today, words = drillPick(cards, progress, today).length;
+  if (!words && !done) return p;
+  return { ...p, perDay: 1, todayLeft: done ? 0 : 1, todayDone: done ? 1 : 0, drill: { words, left: trickyLeft(cards, progress, today) },
+    label: "All lessons learned 🎉 · one short tricky-word lesson a day until the exam" };
+}
+
 export function summarize(course, cards, progress, today) {
   let { lessons, plan: p } = lessonsAndPlan(course, cards, progress, today);
   // A finished class: keeps its words (for cram, games, practice exams) but has no more daily lessons or reviews.
+  p = withDrill(course, cards, progress, today, p);
   if (course.archived) p = { ...p, perDay: 0, todayLeft: 0, todayDone: 0, phase: "finished", more: null, label: "Finished · no daily lessons. Cram or test yourself anytime" };
   let learned = 0, due = 0, strong = 0, tricky = 0, retest = 0;
   const know = { mastered: 0, good: 0, getting: 0, shaky: 0 };

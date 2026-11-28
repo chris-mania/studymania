@@ -141,6 +141,7 @@ export async function localApi(path, method, body, day) {
       c.progress[r.card_id] = next;
     }
     if (b.exam?.total > 0) c.exams.push({ day, score: b.exam.score, total: b.exam.total });
+    if (b.counts !== false && b.drill) c.drill_day = day;
     const xp = Math.min(800, Math.max(0, parseInt(b.xp, 10) || 0));
     const u = d.user, counts = b.counts !== false, lights = counts && b.streak !== false;
     if (u.paused_since && lights) endBreakLocal(u, day);

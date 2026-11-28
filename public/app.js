@@ -1,8 +1,8 @@
 /* Study Mania — app screens */
-import { addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
+import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
-import { ACTS, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
+import { ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
 const app = document.getElementById("app");
@@ -555,6 +555,7 @@ function upNext() {
   const f = (fn) => cs.find(fn);
   let c;
   if ((c = f((x) => x.plan.todayLeft > 0 && x.next))) return { c, k: "next", title: `Lesson ${c.next.n} · ${c.next.topic}`, sub: `${plural(c.next.words, "new word")}${c.learned ? " + 3 throwbacks" : ""} · about ${c.next.words + 1} min` };
+  if ((c = f((x) => x.plan.todayLeft > 0 && x.plan.drill?.words))) return { c, k: "drill", title: "🧠 Tricky words lesson", sub: `${plural(c.plan.drill.words, "tricky word")}: card, then a quick check · about 3 min` };
   // Exam today or tomorrow and today's lessons are done: cram.
   if ((c = f((x) => x.exam_date && daysUntil(x.exam_date) >= 0 && daysUntil(x.exam_date) <= 1)))
     return { c, k: "cram", title: daysUntil(c.exam_date) ? "Exam tomorrow: cram time" : "Exam today: last cram", sub: `Rapid fire through every word, weakest first${c.missed ? ` · ${c.missed} missed words saved` : ""}` };
@@ -565,7 +566,7 @@ function upNext() {
   if ((c = cs[0])) return c.plan.phase === "review" ? { c, k: "exam", title: "Practice exam", sub: "Final sweep: see what still needs work" } : { c, k: "quiz", title: "Practice quiz", sub: "10 quick questions on what you've learned" };
   return null;
 }
-const nextHref = (n) => (n.k === "exam" ? `/exam/${n.c.id}` : n.k === "cram" ? `/cram/${n.c.id}/rapid` : `/s/${n.c.id}/${n.k}`);
+const nextHref = (n) => (n.k === "exam" ? `/exam/${n.c.id}` : n.k === "drill" ? `/s/${n.c.id}/drill` : n.k === "cram" ? `/cram/${n.c.id}/rapid` : `/s/${n.c.id}/${n.k}`);
 function startBest() { const n = upNext(); go(n ? nextHref(n) : "/add"); }
 
 route(/^\/$/, () => {
@@ -606,13 +607,14 @@ route(/^\/$/, () => {
         <div class="h2-pills"><a class="pill rankpill" href="#/ranks" aria-label="Your rank: ${esc(rankOf(user.xp).name)}">${emblemSVG(rankOf(user.xp), 22)}<span>${esc(rankOf(user.xp).name)}</span></a><span class="pill xp-pill">⚡ ${fmt(user.xp)}</span>${user.freezes ? `<span class="pill" title="Streak freezes: each one covers a missed day">❄️ ${user.freezes}</span>` : ""}</div>
         </div>
       </div>
-      ${courses.filter((c) => c.plan.perDay).length > 1 ? `<div class="classchips">${courses.filter((c) => c.plan.perDay).sort((a, b) => (a.id === curClass() ? -1 : b.id === curClass() ? 1 : 0)).map((c) => `<a class="cchip ${c.plan.todayLeft ? "" : "done"}" href="#/s/${c.id}/next" style="--sc:${colorVar(c.color)}"><span class="dot"></span><span class="cc-name">${esc(c.name)}</span><b>${c.plan.todayLeft ? `${c.plan.todayLeft} left` : "✓"}</b></a>`).join("")}</div>` : ""}
+      ${courses.filter((c) => c.plan.perDay).length > 1 ? `<div class="classchips">${courses.filter((c) => c.plan.perDay).sort((a, b) => (a.id === curClass() ? -1 : b.id === curClass() ? 1 : 0)).map((c) => `<a class="cchip ${c.plan.todayLeft ? "" : "done"}" href="#/s/${c.id}/${c.plan.drill ? "drill" : "next"}" style="--sc:${colorVar(c.color)}"><span class="dot"></span><span class="cc-name">${esc(c.name)}</span><b>${c.plan.todayLeft ? `${c.plan.todayLeft} left` : "✓"}</b></a>`).join("")}</div>` : ""}
       <div class="week">${days.map((d) => `<div class="dayc ${hit.has(d) ? "hit" : ""} ${d === todayStr() ? "now" : ""}"><i>${hit.has(d) ? "🔥" : ""}</i>${"SMTWTFS"[new Date(d + "T12:00").getDay()]}</div>`).join("")}</div>
       ${petSpot(G)}
     </section>
     ${eggCard()}
     ${user.paused_since ? `<section class="card breakcard"><b>🏖️ You're on break</b><span class="muted small">Your ${plural(user.streak || 0, "day")} streak is paused, no freezes needed. It starts again when you add a new class or study.</span><button class="btn sm" id="brk-off">End break</button></section>`
-      : allClassesDone() && !G.done ? `<section class="card breakcard"><b>🏖️ All your classes are done</b><span class="muted small">Between semesters? Pause your streak for free until you add a new class. No freezes used.</span><button class="btn sm primary" id="brk-on">Pause my streak</button></section>` : ""}
+      : allClassesDone() ? `<section class="card breakcard"><b>🏖️ All your classes are done</b><span class="muted small">Between semesters? Pause your streak for free until you add a new class. No freezes used.</span><button class="btn sm primary" id="brk-on">Pause my streak</button></section>`
+      : allLessonsDone() ? `<section class="card breakcard"><b>🎉 Every lesson is learned</b><span class="muted small">${courses.some((c) => c.plan.drill) ? "Until your exam, your daily lesson is a short tricky-word lesson that keeps your streak going. Rather take a break? " : ""}Pause your streak for free. It waits for you, no freezes used, and starts again when you study.</span><button class="btn sm" id="brk-on">Pause my streak</button></section>` : ""}
     ${back}
     ${courses.filter((c) => c.plan.more?.overdue).map((c) => `<div class="notice">📥 <b style="display:inline">New notes or slides for ${esc(c.name)} yet?</b> Add them so your plan stays right. <a href="#/add/${c.id}" style="font-weight:700">Add them</a> · <a href="#/c/${c.id}">That's everything</a></div>`).join("")}
     ${courses.reduce((a, c) => a + (c.plan.todayLeft || 0), 0) > 6 ? `<div class="notice warn"><b>Heads up: your subjects add up to ${courses.reduce((a, c) => a + (c.plan.todayLeft || 0), 0)} lessons today.</b> Exams close together? Start one earlier or add review days in its plan.</div>` : ""}
@@ -624,8 +626,8 @@ route(/^\/$/, () => {
         ${nx.k === "next" ? `<p class="muted small">Lessons you do now come off your plan, so tomorrow gets lighter.</p>` : ""}
       </section>`
       : nx ? `<a class="upnext ${nx.k === "review" ? "is-review" : ""}" href="#${nextHref(nx)}" style="--sc:${nx.k === "review" ? "var(--rev)" : colorVar(nx.c.color)}">
-        <span class="kicker">${nx.k === "review" ? "🔁 Review" : nx.k === "next" && nx.c.plan.todayLeft > 0 ? "📅 Daily lesson" : "Up next"} · ${esc(nx.c.name)}</span>
-        ${nx.k === "next" && nx.c.plan.todayLeft > 0 && G.goal ? `<span class="un-daily">${Math.min(G.goal, G.did + 1)} of ${G.goal} today · keeps your streak</span>` : ""}
+        <span class="kicker">${nx.k === "review" ? "🔁 Review" : (nx.k === "next" || nx.k === "drill") && nx.c.plan.todayLeft > 0 ? "📅 Daily lesson" : "Up next"} · ${esc(nx.c.name)}</span>
+        ${(nx.k === "next" || nx.k === "drill") && nx.c.plan.todayLeft > 0 && G.goal ? `<span class="un-daily">${user.paused_since ? "Optional · doing it ends your break" : `${Math.min(G.goal, G.did + 1)} of ${G.goal} today · keeps your streak`}</span>` : ""}
         <span class="un-title">${esc(nx.title)}</span>
         <span class="un-sub">${esc(nx.sub)}</span>
         <span class="btn primary block un-btn">${nx.k === "review" ? "Start review" : did ? "Keep going" : "Start"}</span>
@@ -677,6 +679,8 @@ async function loadLeaderPreview() {
 }
 
 // Every class is finished (no lessons left and no exam coming): you can pause your streak for a break.
+// Every lesson in every class is learned (exams may still be coming): you can pause your streak too.
+const allLessonsDone = () => ME.courses.length > 0 && ME.courses.some((c) => c.total) && ME.courses.every((c) => c.archived || (!c.next && !c.plan.more));
 const allClassesDone = () => ME.courses.length > 0 && ME.courses.every((c) => c.archived || (!c.next && !(c.exam_date && daysUntil(c.exam_date) >= 0)));
 // ---------- the Maniac pet, the shop, ranks ----------
 const myPet = () => (typeof ME !== "undefined" && ME?.user?.pet) || null;
@@ -1004,8 +1008,8 @@ route(/^\/locker$/, () => {
         ${owned.map((it) => `<button type="button" class="itile ${cur === it.id ? "wearing" : ""}" data-wear="${it.id}">${previewPet(it, 76)}<b>${esc(it.name)}</b>${cur === it.id ? `<span class="itag on">Wearing</span>` : ""}</button>`).join("")}
       </div>
       ${owned.length ? "" : `<p class="muted small">Nothing here yet.</p>`}
-      ${tab === "top" && cur && TINTABLE[cur] ? (() => { const t = { a: p.tints?.[cur]?.a || TINTABLE[cur].a[1], b: p.tints?.[cur]?.b || TINTABLE[cur].b[1] };
-        return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Colors · ${esc(ITEMS.find((x) => x.id === cur)?.name || "")}</b>${["a", "b"].map((part) => `<div class="stack" style="gap:6px"><span class="muted small">${esc(TINTABLE[cur][part][0])}</span>
+      ${tab === "top" && cur && TINTABLE[cur] ? (() => { const t = tintOf(p, cur);
+        return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Colors · ${esc(ITEMS.find((x) => x.id === cur)?.name || "")}</b>${tintParts(cur).map((part) => `<div class="stack" style="gap:6px"><span class="muted small">${esc(TINTABLE[cur][part][0])}</span>
           <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}`}
       <a class="btn block" href="#/shop">🛍️ Get more in the shop · 🪙 ${fmt(ME.user.points || 0)}</a>
       <div class="card stack" style="gap:8px"><b>Maniac during lessons</b>
@@ -1016,8 +1020,8 @@ route(/^\/locker$/, () => {
     app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; draw(); }));
     app.querySelectorAll("[data-pm]").forEach((b) => (b.onclick = () => { store.set("sm-pet-mode", b.dataset.pm); draw(); }));
     app.querySelectorAll("[data-tint]").forEach((b) => (b.onclick = async () => {
-      const cur = myPet().wear.top, t = { a: myPet().tints?.[cur]?.a || TINTABLE[cur].a[1], b: myPet().tints?.[cur]?.b || TINTABLE[cur].b[1], [b.dataset.tint]: b.dataset.c };
-      try { await petPost("/pet", { tint: { id: cur, a: t.a, b: t.b } }); } catch (e) { return toast(e.message); }
+      const cur = myPet().wear.top, t = { ...tintOf(myPet(), cur), [b.dataset.tint]: b.dataset.c };
+      try { await petPost("/pet", { tint: { id: cur, ...t } }); } catch (e) { return toast(e.message); }
       buzz(6); draw();
     }));
     app.querySelectorAll("[data-wear]").forEach((b) => (b.onclick = async () => {
@@ -1726,7 +1730,7 @@ const aiQ = (q) => ({ topic: q.topic, html: esc(q.q), opts: shuffle([...q.choice
 const COUNTS_AT = 0.8; // a quit round counts toward the streak once it's 80% done
 
 // ---------- lessons + reviews ----------
-route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async (id, kind, num) => {
+route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/, async (id, kind, num) => {
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   const T = todayStr();
@@ -1734,6 +1738,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
   d.seen = new Set(d.cards.filter((k) => isLearned(d, k)).map((k) => k.id));
   const lessonOf = {}; d.lessons.forEach((l) => l.cards.forEach((k) => (lessonOf[k.id] = l.n)));
   let steps = [], lesson = null;
+  const LESSONISH = kind === "misses" || kind === "drill"; // card first, then a check, then a recap
   const mode = kind === "lesson" || kind === "next" ? "learn" : "review";
   if (kind === "next") lesson = d.lessons.find((l) => !lessonDone(d, l));
   if (kind === "lesson") lesson = d.lessons[+num - 1];
@@ -1747,6 +1752,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
   } else {
     let pool;
     if (kind === "misses") pool = d.cards.filter((k) => MISSES.get(id).includes(k.id));
+    else if (kind === "drill") pool = drillPick(d.cards, d.progress, T);
     else {
       pool = d.cards.filter((k) => isLearned(d, k));
       // Review: words that are due, plus words it's time to see again by their "Know it" score
@@ -1759,8 +1765,8 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
       // Review from Study & Cram goes over EVERY due word at once; the quick review before a lesson stays at 12.
       pool = pool.slice(0, kind === "review" ? (num === "all" ? Infinity : 12) : 10);
     }
-    if (!pool.length) { toast(kind === "review" ? "Nothing due yet. Nice." : "Learn a lesson first."); return go(`/c/${id}`); }
-    if (kind === "misses") {
+    if (!pool.length) { toast(kind === "review" ? "Nothing due yet. Nice." : kind === "drill" ? "No tricky words to fix right now. Nice." : "Learn a lesson first."); return go(`/c/${id}`); }
+    if (LESSONISH) {
       // Exam misses work like a daily lesson: each word's card then a quick check, then a mixed recap.
       // Get one wrong and its card comes back with the question asked a different way.
       pool.forEach((k) => { d.seen.add(k.id); steps.push({ t: "teach", k, again: true }, { t: "check", k }); });
@@ -1829,7 +1835,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
     const xp = S.xp - S.xpSent;
     if (kind === "review" && frac >= COUNTS_AT) store.set(`sm-straight-${id}-${todayStr()}`, true);
     if (list.length || xp || counts) {
-      try { await postStudy({ course_id: id, kind: mode === "learn" ? "lesson" : "review", results: list.map(({ tb, ...r }) => r), xp, counts }); markSent(list); S.xpSent = S.xp; if (counts) S.counted = true; } catch (e) { toast(e.message); }
+      try { await postStudy({ course_id: id, kind: mode === "learn" || kind === "drill" ? "lesson" : "review", drill: kind === "drill" && counts, results: list.map(({ tb, ...r }) => r), xp, counts }); markSent(list); S.xpSent = S.xp; if (counts) S.counted = true; } catch (e) { toast(e.message); }
     }
     persist();
     saveMissed(d, S.missed, []); // anything you missed so far goes on your missed words, even if you stop early
@@ -1854,7 +1860,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
       : st.def ? (st.t === "check" ? termQ(d, st.k) : meaningQ(d, st.k))
       : st.t === "check" ? meaningQ(d, st.k)
       : hasExample(st.k) && (st.k.scenario || Math.random() < 0.5) ? exampleQ(d, st.k) : termQ(d, st.k);
-    const label = st.tb ? `Throwback · from Lesson ${lessonOf[st.k.id]}` : mode === "learn" ? (st.t === "check" ? "Quick check" : "Recap") : kind === "review" ? `🔁 Review · from Lesson ${lessonOf[st.k.id]}` : kind === "misses" ? (st.t === "check" ? "Quick check · exam miss" : "Recap · exam misses") : "Practice";
+    const label = st.tb ? `Throwback · from Lesson ${lessonOf[st.k.id]}` : mode === "learn" ? (st.t === "check" ? "Quick check" : "Recap") : kind === "review" ? `🔁 Review · from Lesson ${lessonOf[st.k.id]}` : kind === "misses" ? (st.t === "check" ? "Quick check · exam miss" : "Recap · exam misses") : kind === "drill" ? (st.t === "check" ? "🧠 Quick check · tricky word" : "🧠 Recap · tricky words") : "Practice";
     if (q.match) return showMatch(q, st, label);
     frame(`<div class="qbody"><p class="prompt">${q.html}</p>
       <div class="opts">${q.opts.map((o, j) => `<button class="opt" data-j="${j}"><span class="k">${"ABCD"[j]}</span><span>${esc(o)}</span></button>`).join("")}</div>
@@ -1907,11 +1913,11 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
     if (ok) { S.combo++; S.best = Math.max(S.best, S.combo); S.right++; S.xp += first ? 10 : 5; chime("good"); buzz(15); petReact(S.combo % 5 === 0 ? "streak" : "good"); }
     else { S.combo = 0; if (!idk) { chime("bad"); buzz([30, 40, 30]); } petReact("bad"); if (!S.missed.includes(k.id)) S.missed.push(k.id); }
     if (st.tb) { if (!(k.id in S.tbResults)) S.tbResults[k.id] = ok; }
-    else if ((mode === "learn" || kind === "misses") && st.t === "recap" && !(k.id in S.results)) S.results[k.id] = ok && !S.missed.includes(k.id);
-    else if (mode === "review" && kind !== "misses" && !(k.id in S.results)) S.results[k.id] = ok;
+    else if ((mode === "learn" || LESSONISH) && st.t === "recap" && !(k.id in S.results)) S.results[k.id] = ok && !S.missed.includes(k.id);
+    else if (mode === "review" && !LESSONISH && !(k.id in S.results)) S.results[k.id] = ok;
     if (!ok) {
       // Comes back asked a different way: a definition question after a situation one, and the other way around.
-      if ((mode === "learn" || kind === "misses") && !st.tb) steps.splice(Math.min(S.i + 3, steps.length), 0, { t: "teach", k, again: true }, { t: st.t, k, retry: true, def: !st.def });
+      if ((mode === "learn" || LESSONISH) && !st.tb) steps.splice(Math.min(S.i + 3, steps.length), 0, { t: "teach", k, again: true }, { t: st.t, k, retry: true, def: !st.def });
       else steps.push({ t: st.t === "check" ? "recap" : "check", k, retry: true, tb: st.tb, def: !st.def });
     }
     const praise = S.combo >= 5 ? `${S.combo} in a row!` : ["Nice!", "Correct!", "You got it!", "Yes!"][(Math.random() * 4) | 0];
@@ -1938,12 +1944,13 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses)(?:\/(\d+|all))?$/, async
     if (kind === "review") { store.del(`sm-warmup-${id}-${todayStr()}`); store.set(`sm-straight-${id}-${todayStr()}`, true); }
     if (KEY) store.del(KEY);
     const tbCount = Object.keys(S.tbResults).length;
-    const r = await saveRound({ course_id: id, kind: mode === "learn" ? "lesson" : "review", results: list.map(({ tb, ...x }) => x), xp: S.xp - S.xpSent, counts: !S.counted });
+    const r = await saveRound({ course_id: id, kind: mode === "learn" || kind === "drill" ? "lesson" : "review", drill: kind === "drill", results: list.map(({ tb, ...x }) => x), xp: S.xp - S.xpSent, counts: !S.counted });
     saveMissed(d, S.missed, []);
     celebrate(r, {
       xp: S.xp, accuracy, best: S.best, after: mode,
-      text: kind === "misses" ? `You re-learned ${plural(new Set(steps.map((x) => x.k.id)).size, "word")} from your practice exam. ${S.right} of ${S.asked} right.` : mode === "learn" ? `You learned ${plural(lesson.cards.length, "new word")} in ${esc(lesson.topic)}${tbCount ? ` and refreshed ${plural(tbCount, "older one")}` : ""}.` : `${S.right} of ${S.asked} right.`,
-      title: mode === "learn" || kind === "misses" ? "Lesson complete!" : "Round complete!",
+      text: kind === "drill" ? (() => { const n = new Set(steps.map((x) => x.k.id)).size, cc = ME.courses.find((x) => x.id === id), left = cc?.plan.drill?.left ?? 0;
+        return `You worked on ${plural(n, "tricky word")}. ${S.right} of ${S.asked} right. ${left ? `${plural(left, "tricky word")} left to fix. Once you really know one, it's off the list.` : "No tricky words left to fix. 🎉"}`; })() : kind === "misses" ? `You re-learned ${plural(new Set(steps.map((x) => x.k.id)).size, "word")} from your practice exam. ${S.right} of ${S.asked} right.` : mode === "learn" ? `You learned ${plural(lesson.cards.length, "new word")} in ${esc(lesson.topic)}${tbCount ? ` and refreshed ${plural(tbCount, "older one")}` : ""}.` : `${S.right} of ${S.asked} right.`,
+      title: mode === "learn" || LESSONISH ? "Lesson complete!" : "Round complete!",
     });
   }
 

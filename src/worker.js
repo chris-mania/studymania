@@ -561,6 +561,7 @@ async function api(req, env, url) {
       else streak = st.streak ? streak + 1 : 1;
     }
     const isLesson = counts && b.kind === "lesson", isReview = counts && !isLesson;
+    if (counts && b.drill) stmts.push(env.DB.prepare("UPDATE courses SET drill_day = ? WHERE id = ?").bind(day, course.id));
     stmts.push(env.DB.prepare(`INSERT INTO days (user_id, day, xp, rounds, lessons, reviews) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET
         xp = xp + excluded.xp, rounds = rounds + excluded.rounds, lessons = lessons + excluded.lessons, reviews = reviews + excluded.reviews`)
       .bind(user.id, day, xp, counts ? 1 : 0, isLesson ? 1 : 0, isReview ? 1 : 0));

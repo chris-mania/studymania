@@ -102,13 +102,14 @@ export function owns(pet, xp, id) {
   return (pet.owned || []).includes(id);
 }
 // Clean up a pet object that came from storage.
-// Tops you can recolor in the locker room: two parts each, picked from a set palette.
+// Tops you can recolor in the locker room: two or three parts each, picked from a set palette.
 export const TINTABLE = {
   gi: { a: ["Gi", "#d8432f"], b: ["Belt & undershirt", "#23252e"] },
-  armor: { a: ["Plates", "#c9d3e3"], b: ["Suit underneath", "#5b6b86"] },
+  armor: { a: ["Chest & ab plates", "#c9d3e3"], b: ["Suit & arms", "#5b6b86"], c: ["Lines & trim", "#23252e"] },
 };
 export const TINT_COLORS = ["#d8432f", "#ff8a1f", "#f2c94c", "#2bb673", "#1f8a5c", "#45d0c6", "#4b98f7", "#2c3e75", "#8d5bd6", "#ff7eb6", "#f4f6fa", "#c9d3e3", "#5b6b86", "#23252e"];
-const tintOf = (p, id) => { const d = TINTABLE[id]; if (!d) return null; const t = p?.tints?.[id] || {}; return { a: TINT_COLORS.includes(t.a) ? t.a : d.a[1], b: TINT_COLORS.includes(t.b) ? t.b : d.b[1] }; };
+export const tintParts = (id) => Object.keys(TINTABLE[id] || {});
+export const tintOf = (p, id) => { const d = TINTABLE[id]; if (!d) return null; const t = p?.tints?.[id] || {}; return Object.fromEntries(tintParts(id).map((k) => [k, TINT_COLORS.includes(t[k]) ? t[k] : d[k][1]])); };
 export function cleanPet(p) {
   if (!p || typeof p !== "object" || !p.claimed) return null;
   const okId = (id, slot) => (item(id)?.slot === slot ? id : null);
@@ -136,10 +137,15 @@ export function petEdit(pet, b, xp) {
     else return { error: "You don't own that yet." };
   }
   if (b.tint && typeof b.tint === "object") {
-    const { id, a, b: bb } = b.tint;
+    const { id } = b.tint;
     if (!TINTABLE[id] || !owns(pet, xp, id)) return { error: "You don't own that yet." };
-    if (!TINT_COLORS.includes(a) || !TINT_COLORS.includes(bb)) return { error: "Pick a color from the list." };
-    pet.tints = { ...(pet.tints || {}), [id]: { a, b: bb } };
+    const cur = tintOf(pet, id), next = {};
+    for (const k of tintParts(id)) {
+      const c = b.tint[k] ?? cur[k];
+      if (!TINT_COLORS.includes(c)) return { error: "Pick a color from the list." };
+      next[k] = c;
+    }
+    pet.tints = { ...(pet.tints || {}), [id]: next };
   }
   return {};
 }
@@ -289,7 +295,7 @@ function hairParts(id, c, sp) {
   }
 }
 // Tops: drawn for a neckline at y=88 and squashed down to each body's neckline so the face is never covered.
-function topSVG(id, gid, tint) {
+function topSVG(id, gid, tint, sp) {
   const S = (fill) => `<path d="M25 88 Q60 96 95 88 C92 102 78 110 60 110 C42 110 28 102 25 88 Z" fill="${fill}"/>`;
   const shine = (c1, c2) => `<defs><linearGradient id="g${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>`;
   // Rank jackets: shiny metal bomber. Open V front over a dark shirt, popped collar, sleeves, gold zipper, star patch, light sweep + twinkles.
@@ -329,8 +335,16 @@ function topSVG(id, gid, tint) {
     case "raincoat": return `<path d="M24 87 Q60 95 96 87 C94 104 80 112 60 112 C40 112 26 104 24 87 Z" fill="#f2c94c"/><path d="M60 92 L60 112" stroke="#d9a925" stroke-width="2.5"/>`;
     case "gi": { const a = tint?.a || "#d8432f", b = tint?.b || "#23252e", hi = shade(a, 1.3);
       return S(a) + `<path d="M52 89 L60 98 L68 89 Z" fill="${b}"/><path d="M44 88 L60 103 M76 88 L62 101" fill="none" stroke="${hi}" stroke-width="3" stroke-linecap="round"/><path d="M28 100 Q60 107 92 100 L92 105 Q60 112 28 105 Z" fill="${b}"/><path d="M60 104 L55 112 M60 104 L66 112" stroke="${b}" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="104" r="2.6" fill="${b}"/>`; }
-    case "armor": { const a = tint?.a || "#c9d3e3", b = tint?.b || "#5b6b86", dk = shade(a, 0.45);
-      return S(b) + `<path d="M40 90 Q60 98 80 90 L78 106 Q60 112 42 106 Z" fill="${a}" stroke="${dk}" stroke-width="2"/><path d="M60 92 L60 108" stroke="${dk}" stroke-width="1.5"/><path d="M20 86 Q24 78 36 82 L40 92 Q28 96 20 86 Z M100 86 Q96 78 84 82 L80 92 Q92 96 100 86 Z" fill="${shade(a, 0.85)}" stroke="${dk}" stroke-width="2"/>`; }
+    case "armor": { // two pec plates, a six-pack ab plate, shoulder pads, over a suit with sleeves. All three colors pickable.
+      const a = tint?.a || "#c9d3e3", b = tint?.b || "#5b6b86", c = tint?.c || "#23252e", hi = shade(a, 1.25), sh = shade(a, 0.82);
+      const ln = `stroke="${c}" stroke-width="1.6" stroke-linejoin="round"`;
+      const fit = (x) => (sp === "puff" ? `<g transform="translate(60 88) scale(.92 .6) translate(-60 -88)" style="transform-box:view-box">${x}</g>` : x); // Puff's round body: squeeze it so the abs show
+      return S(b) + fit(`<path d="M24 87 Q15 97 14 108 Q19 112 25 108 Q26 99 31 92 Z M96 87 Q105 97 106 108 Q101 112 95 108 Q94 99 89 92 Z" fill="${shade(b, 0.85)}" ${ln}/>
+        <path d="M36 90 Q47 87 58.5 91 L58.5 99 Q47 102 37 97.5 Z" fill="${a}" ${ln}/><path d="M84 90 Q73 87 61.5 91 L61.5 99 Q73 102 83 97.5 Z" fill="${a}" ${ln}/>
+        <path d="M39 91 Q46 89.5 52 91" fill="none" stroke="${hi}" stroke-width="1.6" stroke-linecap="round"/><path d="M81 91 Q74 89.5 68 91" fill="none" stroke="${hi}" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="49" y="100.5" width="22" height="12" rx="3.5" fill="${a}" ${ln}/><path d="M60 101 L60 112 M49.5 104.5 L70.5 104.5 M49.5 108.5 L70.5 108.5" stroke="${c}" stroke-width="1.3"/>
+        <path d="M51.5 102.3 L57.5 102.3 M62.5 102.3 L68.5 102.3" stroke="${hi}" stroke-width="1" stroke-linecap="round" opacity=".8"/>
+        <path d="M19 87 Q23 78 35 82 L38 91 Q27 95 19 87 Z M101 87 Q97 78 85 82 L82 91 Q93 95 101 87 Z" fill="${sh}" ${ln}/><path d="M24 85 Q28 81 34 83 M96 85 Q92 81 86 83" fill="none" stroke="${hi}" stroke-width="1.4" stroke-linecap="round"/>`); }
     case "flannel": return S("#c0392b") + `<path d="M38 92 L38 106 M50 94 L50 110 M70 94 L70 110 M82 92 L82 106 M28 98 Q60 106 92 98 M34 105 Q60 112 86 105" fill="none" stroke="#7a1f16" stroke-width="2.5"/>`;
     case "turkey": return S("#a0522d") + `<g transform="translate(60 102)"><path d="M-9 0 Q-12 -10 -4 -10 M9 0 Q12 -10 4 -10 M0 -2 Q0 -14 0 -12" stroke="#e2543e" stroke-width="4" stroke-linecap="round" fill="none"/><circle r="5" fill="#6b3a1f"/><circle cx="1.5" cy="-1" r="1" fill="#fff"/></g>`;
     case "ugly": return S("#2e8b57") + `<path d="M27 92 L35 98 L43 92 L51 98 L59 92 L67 98 L75 92 L83 98 L93 92" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="40" cy="104" r="2.5" fill="#e2543e"/><circle cx="60" cy="106" r="2.5" fill="#f2c94c"/><circle cx="80" cy="104" r="2.5" fill="#e2543e"/>`;
@@ -409,7 +423,7 @@ export function petSVG(p, opts = {}) {
   const eyeDy = g.eyeY - 64;
   const glassesId = wear.glasses || (elder ? "elder" : null);
   // Puff is wider and lumpier than the others, so its tops are drawn a bit wider and taller to cover it.
-  const topRaw = wear.top ? topSVG(wear.top, id, tintOf(p, wear.top)) : "";
+  const topRaw = wear.top ? topSVG(wear.top, id, tintOf(p, wear.top), sp) : "";
   const top = topRaw && sp === "puff"
     ? `<defs><clipPath id="pc${id}"><circle cx="60" cy="66" r="32"/><circle cx="34" cy="76" r="18"/><circle cx="86" cy="76" r="18"/><circle cx="44" cy="94" r="14"/><circle cx="76" cy="94" r="14"/><circle cx="60" cy="98" r="14"/><rect x="0" y="0" width="120" height="0"/></clipPath></defs><g clip-path="url(#pc${id})" style="transform-box:view-box"><g transform="translate(60 86) scale(1.45 1.4) translate(-60 -86)" style="transform-box:view-box">${topRaw}</g></g>`
     : topRaw;
