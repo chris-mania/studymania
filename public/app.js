@@ -2,7 +2,7 @@
 import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
-import { ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
+import { DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
 const app = document.getElementById("app");
@@ -1010,7 +1010,12 @@ route(/^\/locker$/, () => {
       ${owned.length ? "" : `<p class="muted small">Nothing here yet.</p>`}
       ${tab === "top" && cur && TINTABLE[cur] ? (() => { const t = tintOf(p, cur);
         return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Colors · ${esc(ITEMS.find((x) => x.id === cur)?.name || "")}</b>${tintParts(cur).map((part) => `<div class="stack" style="gap:6px"><span class="muted small">${esc(TINTABLE[cur][part][0])}</span>
-          <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}`}
+          <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}
+      ${tab === "hair" && st.id !== "elder" ? (() => { const ds = dyeState(p), name = (id) => HAIR_COLORS.find((h) => h[0] === id)?.[1] || id;
+        const status = !ds ? `Natural ${name(p.color)}. Dye it any color for 🪙 ${DYE_PRICE}.` : ds.fade > 0 ? `${name(ds.c)} is fading back to ${name(p.color)}. Fully back in ${plural(ds.goneIn, "day")}. Re-dye for 🪙 ${DYE_PRICE}.` : `Dyed ${name(ds.c)}. Starts fading back to ${name(p.color)} in ${plural(ds.fadeIn, "day")}.`;
+        return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Hair dye · 🪙 ${DYE_PRICE}</b><span class="muted small">${status}</span>
+          <div class="swatches" role="group" aria-label="Hair dye color">${HAIR_COLORS.map(([id, nm, hex]) => `<button type="button" class="sw ${id === p.color ? "natural" : ""}" data-dye="${id}" style="--c:${hex}" aria-label="${nm}${id === p.color ? " (natural, free)" : ""}" aria-pressed="${(ds ? ds.c : p.color) === id}"></button>`).join("")}</div>
+          <span class="muted small">Lasts ${DYE_HOLD} days, then slowly fades back over the next ${DYE_HOLD}. The ring marks your natural color (free).</span></div>`; })() : ""}`}
       <a class="btn block" href="#/shop">🛍️ Get more in the shop · 🪙 ${fmt(ME.user.points || 0)}</a>
       <div class="card stack" style="gap:8px"><b>Maniac during lessons</b>
         <div class="seg" role="group" aria-label="Maniac during lessons">${[["on", "In the corner"], ["end", "Only at the end"], ["off", "Off"]].map(([v, l]) => `<button type="button" data-pm="${v}" aria-pressed="${petMode() === v}">${l}</button>`).join("")}</div>
@@ -1023,6 +1028,19 @@ route(/^\/locker$/, () => {
       const cur = myPet().wear.top, t = { ...tintOf(myPet(), cur), [b.dataset.tint]: b.dataset.c };
       try { await petPost("/pet", { tint: { id: cur, ...t } }); } catch (e) { return toast(e.message); }
       buzz(6); draw();
+    }));
+    app.querySelectorAll("[data-dye]").forEach((b) => (b.onclick = () => {
+      const p = myPet(), c = b.dataset.dye, nm = HAIR_COLORS.find((h) => h[0] === c)[1], natural = c === p.color, ds = dyeState(p);
+      if (natural && !ds) return;
+      const el = sheet(`<div class="stack" style="gap:12px;align-items:center;text-align:center"><div>${petSVG({ ...p, dye: natural ? null : { c, day: todayStr() } }, { size: 130 })}</div>
+        <h2 style="margin:0">${natural ? `Back to natural ${esc(nm)}?` : `Dye ${petName(p)}'s hair ${esc(nm)}?`}</h2>
+        <p class="muted small" style="margin:0">${natural ? "Free. Washes the dye out right away." : `🪙 ${DYE_PRICE}. Stays ${DYE_HOLD} days, then slowly fades back. You have 🪙 ${fmt(ME.user.points || 0)}.`}</p>
+        <button class="btn primary block" id="dy-go">${natural ? "Wash it out" : `Dye it · 🪙 ${DYE_PRICE}`}</button><button class="btn ghost block" id="dy-no">Cancel</button></div>`);
+      el.querySelector("#dy-no").onclick = () => el.remove();
+      el.querySelector("#dy-go").onclick = async () => {
+        try { await petPost("/shop/buy", { item: "dye:" + c }); } catch (e) { el.remove(); return toast(e.message); }
+        el.remove(); buzz([10, 40, 10]); toast(natural ? "Back to natural ✨" : `Fresh ${nm} hair ✨`); draw();
+      };
     }));
     app.querySelectorAll("[data-wear]").forEach((b) => (b.onclick = async () => {
       const id = b.dataset.wear || null;

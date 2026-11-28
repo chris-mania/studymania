@@ -1180,3 +1180,5 @@ details summary{list-style:revert}
 /* boss lunges reach your Maniac */
 @keyframes bAttack{30%{transform:translate(calc(var(--breach,-140px) * .25),-30px)}50%{transform:translateX(var(--breach,-140px))}65%{transform:translateX(calc(var(--breach,-140px) + 10px))}100%{transform:none}}
 @keyframes bSpin{50%{transform:translateX(var(--breach,-160px)) rotate(-360deg)}100%{transform:none}}
+
+.sw.natural{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--muted)}

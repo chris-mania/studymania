@@ -107,7 +107,7 @@ function parsePet(json) { try { return cleanPet(JSON.parse(json || "null")); } c
 function petLook(json) {
   const p = parsePet(json); if (!p) return null;
   if (stageOf(p.days).id === "egg") return { days: p.days, claimed: p.claimed, wear: {} };
-  return { species: p.species, skin: p.skin, eye: p.eye, hair: p.hair, color: p.color, days: p.days, wear: p.wear, claimed: p.claimed };
+  return { species: p.species, skin: p.skin, eye: p.eye, hair: p.hair, color: p.color, dye: p.dye || null, days: p.days, wear: p.wear, claimed: p.claimed };
 }
 
 async function runBatch(env, stmts) {

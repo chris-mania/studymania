@@ -12,6 +12,18 @@ export const HAIR_COLORS = [
   ["teal", "Teal", "#45d0c6"], ["mint", "Mint", "#4fae93"], ["white", "White", "#eef0f4"], ["orange", "Orange", "#ff7a2f"],
 ];
 const hairHex = (id) => (HAIR_COLORS.find((h) => h[0] === id) || HAIR_COLORS[0])[2];
+// Hair dye: covers your born color for 7 days, then slowly fades back over the next 7. Re-dye anytime.
+export const DYE_PRICE = 50, DYE_HOLD = 7, DYE_FADE = 7;
+const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const dayDiff = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5);
+const mixHex = (x, y, t) => { const a = parseInt(x.slice(1), 16), b = parseInt(y.slice(1), 16), m = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); return `#${((m(16) << 16) | (m(8) << 8) | m(0)).toString(16).padStart(6, "0")}`; };
+// How the dye is doing today: fade 0 = fresh, 1 = gone. null if not dyed.
+export function dyeState(p, today = todayLocal()) {
+  const d = p?.dye; if (!d || !HAIR_COLORS.some((h) => h[0] === d.c) || d.c === p.color) return null;
+  const age = Math.max(0, dayDiff(d.day, today)), fade = Math.min(1, Math.max(0, (age - DYE_HOLD) / DYE_FADE));
+  return fade >= 1 ? null : { c: d.c, age, fade, fadeIn: Math.max(1, DYE_HOLD + 1 - age), goneIn: DYE_HOLD + DYE_FADE - age };
+}
+export const hairNow = (p, today) => { const s = dyeState(p, today), born = hairHex(p.color); return s ? mixHex(hairHex(s.c), born, s.fade) : born; };
 const SIGNATURE = { fuzz: "spiky", jelly: "swirl", sticker: "flame", puff: "wisps" };
 
 // ---------- life stages (counted in days you COMPLETED your daily lessons) ----------
@@ -117,6 +129,7 @@ export function cleanPet(p) {
     v: 1, claimed: String(p.claimed).slice(0, 10), name: String(p.name || "").replace(/[<>]/g, "").trim().slice(0, 20),
     species: SPECIES.includes(p.species) ? p.species : "fuzz", skin: SKINS.includes(p.skin) ? p.skin : SKINS[0], eye: EYES.includes(p.eye) ? p.eye : EYES[0],
     hair: okId(p.hair, "hair") || "spiky", color: HAIR_COLORS.some((h) => h[0] === p.color) ? p.color : "black", days: Math.max(0, Math.min(5000, parseInt(p.days, 10) || 0)),
+    dye: p.dye && HAIR_COLORS.some((h) => h[0] === p.dye.c) && /^\d{4}-\d{2}-\d{2}$/.test(p.dye.day) ? { c: p.dye.c, day: p.dye.day } : null,
     lastGrow: p.lastGrow ? String(p.lastGrow).slice(0, 10) : null, owned: [...new Set((Array.isArray(p.owned) ? p.owned : []).filter((id) => item(id)))].slice(0, 200),
     wear: { top: okId(p.wear?.top, "top"), glasses: okId(p.wear?.glasses, "glasses"), hat: okId(p.wear?.hat, "hat") },
     tints: Object.fromEntries(Object.keys(TINTABLE).filter((k) => p.tints?.[k]).map((k) => [k, tintOf(p, k)])),
@@ -151,8 +164,17 @@ export function petEdit(pet, b, xp) {
 }
 export function shopBuy(pet, w, id, day) {
   const it = item(id);
-  if (!it || it.price <= 0) return { error: "That can't be bought." };
-  if (!inSeason(it, day)) return { error: "That one's only in the shop during its holiday." };
+  if (!id.startsWith("dye:") && (!it || it.price <= 0)) return { error: "That can't be bought." };
+  if (it && !inSeason(it, day)) return { error: "That one's only in the shop during its holiday." };
+  if (id.startsWith("dye:")) { // dye your hair (or go back to your natural color for free)
+    const c = id.slice(4);
+    if (!pet) return { error: "Claim your egg first." };
+    if (!HAIR_COLORS.some((h) => h[0] === c)) return { error: "Pick a color from the list." };
+    if (c === pet.color) { pet.dye = null; return { points: w.points, freezes: w.freezes }; }
+    if (w.points < DYE_PRICE) return { error: "Not enough points yet." };
+    pet.dye = { c, day };
+    return { points: w.points - DYE_PRICE, freezes: w.freezes };
+  }
   if (it.slot === "freeze") {
     if (w.freezes >= FREEZE_MAX) return { error: `You can hold ${FREEZE_MAX} streak freezes at most.` };
     if (w.points < it.price) return { error: "Not enough points yet." };
@@ -416,7 +438,7 @@ export function petSVG(p, opts = {}) {
   const wear = { ...(p.wear || {}), ...(opts.wear || {}) };
   // Wearing a top lifts the face a little so the shirt has room (the face itself never changes).
   const lift = wear.top ? GEO[sp].neck - 88 : 0, g = { ...GEO[sp], eyeY: GEO[sp].eyeY - lift, mouthY: GEO[sp].mouthY - lift, cheekY: GEO[sp].cheekY - lift };
-  const hairColor = elder ? "#e3e7ee" : hairHex(p.color);
+  const hairColor = elder ? "#e3e7ee" : hairNow(p, opts.today);
   const hat = wear.hat, hp = hairParts(mood === "yikes" && p.hair === "wisps" ? "wisps" : p.hair, hairColor, sp);
   const hideHair = hat && !hp.long; // short hair tucks under a hat
   const dy = g.top - 42, mv = (s) => (s && dy ? `<g transform="translate(0 ${dy})">${s}</g>` : s || "");
