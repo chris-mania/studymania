@@ -105,7 +105,7 @@ export function owns(pet, xp, id) {
 // Tops you can recolor in the locker room: two or three parts each, picked from a set palette.
 export const TINTABLE = {
   gi: { a: ["Gi", "#d8432f"], b: ["Belt & undershirt", "#23252e"] },
-  armor: { a: ["Chest plates", "#c9d3e3"], d: ["Ab plate", "#f2c94c"], b: ["Suit & arms", "#5b6b86"], c: ["Lines & trim", "#23252e"] },
+  armor: { a: ["Chest plates", "#c9d3e3"], d: ["Ab plate", "#f2c94c"], e: ["Shoulder plates", "#c9d3e3"], b: ["Suit & arms", "#5b6b86"], c: ["Lines & trim", "#23252e"] },
 };
 export const TINT_COLORS = ["#d8432f", "#ff8a1f", "#f2c94c", "#2bb673", "#1f8a5c", "#45d0c6", "#4b98f7", "#2c3e75", "#8d5bd6", "#ff7eb6", "#f4f6fa", "#c9d3e3", "#5b6b86", "#23252e"];
 export const tintParts = (id) => Object.keys(TINTABLE[id] || {});
@@ -336,7 +336,7 @@ function topSVG(id, gid, tint, sp) {
     case "gi": { const a = tint?.a || "#d8432f", b = tint?.b || "#23252e", hi = shade(a, 1.3);
       return S(a) + `<path d="M52 89 L60 98 L68 89 Z" fill="${b}"/><path d="M44 88 L60 103 M76 88 L62 101" fill="none" stroke="${hi}" stroke-width="3" stroke-linecap="round"/><path d="M28 100 Q60 107 92 100 L92 105 Q60 112 28 105 Z" fill="${b}"/><path d="M60 104 L55 112 M60 104 L66 112" stroke="${b}" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="104" r="2.6" fill="${b}"/>`; }
     case "armor": { // two pec plates, a six-pack ab plate, shoulder pads, over a suit with sleeves. All three colors pickable.
-      const a = tint?.a || "#c9d3e3", b = tint?.b || "#5b6b86", c = tint?.c || "#23252e", ab = tint?.d || "#f2c94c", hi = shade(a, 1.25), sh = shade(a, 0.82), abHi = shade(ab, 1.25);
+      const a = tint?.a || "#c9d3e3", b = tint?.b || "#5b6b86", c = tint?.c || "#23252e", ab = tint?.d || "#f2c94c", sp2 = tint?.e || "#c9d3e3", spHi = shade(sp2, 1.25), hi = shade(a, 1.25), sh = shade(a, 0.82), abHi = shade(ab, 1.25);
       const ln = `stroke="${c}" stroke-width="1.6" stroke-linejoin="round"`;
       const fit = (x) => (sp === "puff" ? `<g transform="translate(60 88) scale(.92 .6) translate(-60 -88)" style="transform-box:view-box">${x}</g>` : x); // Puff's round body: squeeze it so the abs show
       return S(b) + fit(`<path d="M24 87 Q15 97 14 108 Q19 112 25 108 Q26 99 31 92 Z M96 87 Q105 97 106 108 Q101 112 95 108 Q94 99 89 92 Z" fill="${shade(b, 0.85)}" ${ln}/>
@@ -344,7 +344,7 @@ function topSVG(id, gid, tint, sp) {
         <path d="M39 91 Q46 89.5 52 91" fill="none" stroke="${hi}" stroke-width="1.6" stroke-linecap="round"/><path d="M81 91 Q74 89.5 68 91" fill="none" stroke="${hi}" stroke-width="1.6" stroke-linecap="round"/>
         <rect x="49" y="100.5" width="22" height="12" rx="3.5" fill="${ab}" ${ln}/><path d="M60 101 L60 112 M49.5 104.5 L70.5 104.5 M49.5 108.5 L70.5 108.5" stroke="${c}" stroke-width="1.3"/>
         <path d="M51.5 102.3 L57.5 102.3 M62.5 102.3 L68.5 102.3" stroke="${abHi}" stroke-width="1" stroke-linecap="round" opacity=".8"/>
-        <path d="M19 87 Q23 78 35 82 L38 91 Q27 95 19 87 Z M101 87 Q97 78 85 82 L82 91 Q93 95 101 87 Z" fill="${sh}" ${ln}/><path d="M24 85 Q28 81 34 83 M96 85 Q92 81 86 83" fill="none" stroke="${hi}" stroke-width="1.4" stroke-linecap="round"/>`); }
+        <path d="M19 87 Q23 78 35 82 L38 91 Q27 95 19 87 Z M101 87 Q97 78 85 82 L82 91 Q93 95 101 87 Z" fill="${sp2}" ${ln}/><path d="M24 85 Q28 81 34 83 M96 85 Q92 81 86 83" fill="none" stroke="${spHi}" stroke-width="1.4" stroke-linecap="round"/>`); }
     case "flannel": return S("#c0392b") + `<path d="M38 92 L38 106 M50 94 L50 110 M70 94 L70 110 M82 92 L82 106 M28 98 Q60 106 92 98 M34 105 Q60 112 86 105" fill="none" stroke="#7a1f16" stroke-width="2.5"/>`;
     case "turkey": return S("#a0522d") + `<g transform="translate(60 102)"><path d="M-9 0 Q-12 -10 -4 -10 M9 0 Q12 -10 4 -10 M0 -2 Q0 -14 0 -12" stroke="#e2543e" stroke-width="4" stroke-linecap="round" fill="none"/><circle r="5" fill="#6b3a1f"/><circle cx="1.5" cy="-1" r="1" fill="#fff"/></g>`;
     case "ugly": return S("#2e8b57") + `<path d="M27 92 L35 98 L43 92 L51 98 L59 92 L67 98 L75 92 L83 98 L93 92" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="40" cy="104" r="2.5" fill="#e2543e"/><circle cx="60" cy="106" r="2.5" fill="#f2c94c"/><circle cx="80" cy="104" r="2.5" fill="#e2543e"/>`;
