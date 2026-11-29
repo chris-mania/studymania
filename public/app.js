@@ -2,7 +2,7 @@
 import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
-import { DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
+import { tintAuto, DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
 const app = document.getElementById("app");
@@ -1010,7 +1010,7 @@ route(/^\/locker$/, () => {
       ${owned.length ? "" : `<p class="muted small">Nothing here yet.</p>`}
       ${tab === "top" && cur && TINTABLE[cur] ? (() => { const t = tintOf(p, cur);
         return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Colors · ${esc(ITEMS.find((x) => x.id === cur)?.name || "")}</b>${tintParts(cur).map((part) => `<div class="stack" style="gap:6px"><span class="muted small">${esc(TINTABLE[cur][part][0])}</span>
-          <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}
+          <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${tintAuto(cur, part) ? `<button type="button" class="sw auto" data-tint="${part}" data-c="" aria-label="Auto (matches the main color)" aria-pressed="${t[part] === null}">Auto</button>` : ""}${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}
       ${tab === "hair" && st.id !== "elder" ? (() => { const ds = dyeState(p), name = (id) => HAIR_COLORS.find((h) => h[0] === id)?.[1] || id;
         const status = !ds ? `Natural ${name(p.color)}. Dye it any color for 🪙 ${DYE_PRICE}.` : ds.fade > 0 ? `${name(ds.c)} is fading back to ${name(p.color)}. Fully back in ${plural(ds.goneIn, "day")}. Re-dye for 🪙 ${DYE_PRICE}.` : `Dyed ${name(ds.c)}. Starts fading back to ${name(p.color)} in ${plural(ds.fadeIn, "day")}.`;
         return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Hair dye · 🪙 ${DYE_PRICE}</b><span class="muted small">${status}</span>
@@ -1025,7 +1025,7 @@ route(/^\/locker$/, () => {
     app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; draw(); }));
     app.querySelectorAll("[data-pm]").forEach((b) => (b.onclick = () => { store.set("sm-pet-mode", b.dataset.pm); draw(); }));
     app.querySelectorAll("[data-tint]").forEach((b) => (b.onclick = async () => {
-      const cur = myPet().wear.top, t = { ...tintOf(myPet(), cur), [b.dataset.tint]: b.dataset.c };
+      const cur = myPet().wear.top, t = { ...tintOf(myPet(), cur), [b.dataset.tint]: b.dataset.c || null };
       try { await petPost("/pet", { tint: { id: cur, ...t } }); } catch (e) { return toast(e.message); }
       buzz(6); draw();
     }));

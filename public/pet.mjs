@@ -117,11 +117,19 @@ export function owns(pet, xp, id) {
 // Tops you can recolor in the locker room: two or three parts each, picked from a set palette.
 export const TINTABLE = {
   gi: { a: ["Gi", "#d8432f"], b: ["Belt & undershirt", "#23252e"] },
+  // A null default means "auto": a darker shade of the main color, until you pick one.
+  tee: { a: ["Shirt", "#4b98f7"], b: ["Collar", null] },
+  stripes: { a: ["Shirt", "#f4f6fa"], b: ["Stripes", "#2c3e75"] },
+  tank: { a: ["Tank", "#d8432f"] },
+  hoodie: { a: ["Hoodie", "#8d5bd6"], b: ["Pocket & hood trim", null], c: ["Strings", "#f4f6fa"] },
+  puffer: { a: ["Jacket", "#45d0c6"], b: ["Puffy seams", null] },
+  raincoat: { a: ["Coat", "#f2c94c"], b: ["Zipper line", null] },
   armor: { a: ["Chest plates", "#c9d3e3"], d: ["Ab plate", "#f2c94c"], e: ["Shoulder plates", "#c9d3e3"], b: ["Suit & arms", "#5b6b86"], c: ["Lines & trim", "#23252e"] },
 };
 export const TINT_COLORS = ["#d8432f", "#ff8a1f", "#f2c94c", "#2bb673", "#1f8a5c", "#45d0c6", "#4b98f7", "#2c3e75", "#8d5bd6", "#ff7eb6", "#f4f6fa", "#c9d3e3", "#5b6b86", "#23252e"];
 export const tintParts = (id) => Object.keys(TINTABLE[id] || {});
 export const tintOf = (p, id) => { const d = TINTABLE[id]; if (!d) return null; const t = p?.tints?.[id] || {}; return Object.fromEntries(tintParts(id).map((k) => [k, TINT_COLORS.includes(t[k]) ? t[k] : d[k][1]])); };
+export const tintAuto = (id, k) => TINTABLE[id]?.[k]?.[1] === null;
 export function cleanPet(p) {
   if (!p || typeof p !== "object" || !p.claimed) return null;
   const okId = (id, slot) => (item(id)?.slot === slot ? id : null);
@@ -154,8 +162,8 @@ export function petEdit(pet, b, xp) {
     if (!TINTABLE[id] || !owns(pet, xp, id)) return { error: "You don't own that yet." };
     const cur = tintOf(pet, id), next = {};
     for (const k of tintParts(id)) {
-      const c = b.tint[k] ?? cur[k];
-      if (!TINT_COLORS.includes(c)) return { error: "Pick a color from the list." };
+      const c = k in b.tint ? b.tint[k] : cur[k];
+      if (!(c === null && tintAuto(id, k)) && !TINT_COLORS.includes(c)) return { error: "Pick a color from the list." };
       next[k] = c;
     }
     pet.tints = { ...(pet.tints || {}), [id]: next };
@@ -294,7 +302,7 @@ function mouthSVG(g, mood) {
 function hairParts(id, c, sp) {
   const d = shade(c, 0.8);
   switch (id) {
-    case "spiky": return { back: `<path d="M26 60 L28 24 L40 46 L44 8 L55 40 L63 4 L70 40 L82 10 L84 44 L98 24 L94 62 Z" fill="${c}"/>`, front: `<path d="M30 56 L40 46 L46 56 L56 44 L62 56 L72 44 L78 56 L88 48 L90 58 Q60 42 30 56 Z" fill="${c}"/>` };
+    case "spiky": return { back: `<path d="M26 60 L28 24 L40 46 L44 8 L55 40 L63 4 L70 40 L82 10 L84 44 L98 24 L94 62 Z" fill="${c}"/>`, front: `<path d="M29 57 Q27 44 33 36 L37 28 L43 35 L49 20 L56 33 L63 16 L69 33 L77 20 L80 34 L86 30 Q94 42 91 57 L88 49 L78 56 L72 46 L62 56 L56 46 L46 56 L40 47 Z" fill="${c}"/>` };
     case "swirl": return { back: `<g fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"><path d="M60 44 C58 22 80 20 78 34 C76 44 64 40 68 32"/><path d="M46 48 C36 32 24 40 32 48"/><path d="M74 48 C84 32 98 38 90 48"/></g>`, front: "" };
     case "flame": return { back: `<g class="p-flick"><path d="M32 ${sp === "sticker" ? 52 : 58} C26 32 40 24 40 10 C50 20 52 28 54 32 C56 20 64 12 64 2 C76 14 80 26 78 36 C84 30 88 22 88 16 C98 30 96 44 90 ${sp === "sticker" ? 54 : 60} Z" fill="${c}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M42 52 C40 42 46 36 46 28 C52 34 56 40 58 44 C60 36 64 30 66 24 C72 34 76 42 76 52 Z" fill="${shade(c, 1.35)}"/></g>`, front: "" };
     case "wisps": return { back: `<g class="p-wisp" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"><path d="M44 44 C38 30 48 22 42 12"/><path d="M58 40 C58 26 66 22 62 10"/><path d="M72 44 C78 32 70 24 80 16"/><path d="M34 52 C24 44 26 34 18 30"/><path d="M86 52 C96 44 94 34 102 32"/></g>`, front: "" };
@@ -303,7 +311,7 @@ function hairParts(id, c, sp) {
     case "long": return { long: true, back: `<path d="M16 112 L16 66 Q16 32 60 32 Q104 32 104 66 L104 112 Z" fill="${c}"/>`, front: `<path d="M22 66 Q22 38 60 38 Q98 38 98 66 Q84 54 60 56 Q36 54 22 66 Z" fill="${c}"/>` };
     case "ponytail": return { long: true, back: `<path d="M86 46 Q116 50 110 98 Q104 78 90 66 Z" fill="${c}"/>`, front: `<path d="M24 62 Q26 40 60 40 Q94 40 96 62 Q78 50 60 52 Q42 50 24 62 Z" fill="${c}"/><circle cx="92" cy="50" r="4" fill="#f2c94c"/>` };
     case "buns": return { long: true, back: `<circle cx="32" cy="38" r="13" fill="${c}"/><circle cx="88" cy="38" r="13" fill="${c}"/>`, front: `<path d="M24 62 Q26 40 60 40 Q94 40 96 62 Q78 50 60 52 Q42 50 24 62 Z" fill="${c}"/>` };
-    case "zap": return { back: `<path d="M24 62 L22 30 L36 44 L34 6 L50 36 L58 -2 L66 34 L80 4 L80 40 L96 18 L96 62 Z" fill="${c}"/><path d="M36 44 L34 18 L46 38 Z M58 10 L62 30 L54 30 Z M80 16 L82 36 L74 34 Z" fill="${shade(c, 1.3)}"/>`, front: `<path d="M30 58 L36 42 L44 54 L52 38 L60 52 L68 38 L76 54 L84 42 L90 58 Q60 44 30 58 Z" fill="${c}"/>` };
+    case "zap": return { back: `<path d="M24 62 L22 30 L36 44 L34 6 L50 36 L58 -2 L66 34 L80 4 L80 40 L96 18 L96 62 Z" fill="${c}"/><path d="M36 44 L34 18 L46 38 Z M58 10 L62 30 L54 30 Z M80 16 L82 36 L74 34 Z" fill="${shade(c, 1.3)}"/>`, front: `<path d="M28 56 Q26 44 30 36 L33 24 L40 32 L45 12 L53 28 L60 4 L67 28 L75 12 L80 32 L87 24 L90 36 Q94 44 92 56 L86 50 L80 56 L73 50 L66 56 L60 50 L54 56 L47 50 L40 56 L34 50 Z" fill="${c}"/><path d="M45 18 L50 30 L44 30 Z M60 10 L64 28 L57 28 Z M75 18 L77 30 L71 30 Z" fill="${shade(c, 1.3)}"/>` };
     case "mohawk": return { back: `<path d="M50 52 L46 10 L56 22 L60 0 L66 20 L74 6 L70 52 Z" fill="${c}"/>`, front: `<path d="M52 52 L54 42 L66 42 L68 52 Z" fill="${c}"/>` };
     case "swoop": return { back: "", front: `<path d="M22 66 Q22 28 70 30 Q104 34 98 64 Q90 46 70 46 Q46 46 34 64 Q30 60 22 66 Z" fill="${c}"/><path d="M70 30 Q90 18 102 30 Q88 26 80 34 Z" fill="${c}"/>` };
     case "braids": return { long: true, back: `<g fill="${c}"><circle cx="22" cy="64" r="7"/><circle cx="20" cy="76" r="7"/><circle cx="20" cy="88" r="7"/><circle cx="21" cy="100" r="6"/><circle cx="98" cy="64" r="7"/><circle cx="100" cy="76" r="7"/><circle cx="100" cy="88" r="7"/><circle cx="99" cy="100" r="6"/></g><circle cx="21" cy="108" r="3.5" fill="#ff7eb6"/><circle cx="99" cy="108" r="3.5" fill="#ff7eb6"/>`, front: `<path d="M22 64 Q24 40 60 40 Q96 40 98 64 Q80 50 60 52 Q40 50 22 64 Z" fill="${c}"/>` };
@@ -340,21 +348,21 @@ function topSVG(id, gid, tint, sp) {
   };
   if (/^j-\d+$/.test(id)) { const t = +id.slice(2); return jacket(t >= 12 ? "#ff6a3d" : TIERS[t][1]); }
   switch (id) {
-    case "tee": return S("#4b98f7") + `<path d="M50 92 Q60 98 70 92" fill="none" stroke="#3a7fd6" stroke-width="2.5"/>`;
-    case "stripes": return S("#fff") + `<path d="M27 96 Q60 103 93 96 M33 104 Q60 110 87 104" fill="none" stroke="#2c3e75" stroke-width="4"/>`;
-    case "tank": return `<path d="M34 92 Q60 100 86 92 C84 104 74 110 60 110 C46 110 36 104 34 92 Z" fill="#e2543e"/><path d="M38 93 L40 86 M82 93 L80 86" stroke="#e2543e" stroke-width="5" stroke-linecap="round"/>`;
+    case "tee": { const a = tint?.a || "#4b98f7"; return S(a) + `<path d="M50 92 Q60 98 70 92" fill="none" stroke="${tint?.b || shade(a, 0.8)}" stroke-width="2.5"/>`; }
+    case "stripes": return S(tint?.a || "#f4f6fa") + `<path d="M27 96 Q60 103 93 96 M33 104 Q60 110 87 104" fill="none" stroke="${tint?.b || "#2c3e75"}" stroke-width="4"/>`;
+    case "tank": { const a = tint?.a || "#d8432f"; return `<path d="M34 92 Q60 100 86 92 C84 104 74 110 60 110 C46 110 36 104 34 92 Z" fill="${a}"/><path d="M38 93 L40 86 M82 93 L80 86" stroke="${a}" stroke-width="5" stroke-linecap="round"/>`; }
     case "jersey": return S("#e2543e") + `<path d="M50 90 L60 99 L70 90" fill="none" stroke="#fff" stroke-width="3"/><text x="60" y="108" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="11" fill="#fff">23</text>`;
-    case "hoodie": return S("#8d5bd6") + `<path d="M28 88 Q60 100 92 88" fill="none" stroke="#6f45bd" stroke-width="5"/><path d="M54 95 L53 104 M66 95 L67 104" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M46 102 L74 102 L72 109 L48 109 Z" fill="#6f45bd"/>`;
+    case "hoodie": { const a = tint?.a || "#8d5bd6", b = tint?.b || shade(a, 0.8); return S(a) + `<path d="M28 88 Q60 100 92 88" fill="none" stroke="${b}" stroke-width="5"/><path d="M54 95 L53 104 M66 95 L67 104" stroke="${tint?.c || "#f4f6fa"}" stroke-width="2" stroke-linecap="round"/><path d="M46 102 L74 102 L72 109 L48 109 Z" fill="${b}"/>`; }
     case "jean": return S("#3f6fb0") + `<path d="M52 92 L68 92 L66 110 L54 110 Z" fill="#fff"/><path d="M44 88 L52 92 L50 100 Z M76 88 L68 92 L70 100 Z" fill="#2f5a94"/><rect x="34" y="98" width="10" height="6" rx="1" fill="none" stroke="#f2c94c" stroke-width="1.5"/><rect x="76" y="98" width="10" height="6" rx="1" fill="none" stroke="#f2c94c" stroke-width="1.5"/>`;
     case "sweater": return S("#ff9f5a") + `<path d="M27 90 Q60 99 93 90" fill="none" stroke="#e0803c" stroke-width="4"/><path d="M60 107 L53 100 Q50 96 54 94 Q57 93 60 97 Q63 93 66 94 Q70 96 67 100 Z" fill="#e2543e"/>`;
     case "shirttie": return S("#f4f6fa") + `<path d="M48 88 L58 94 L52 98 Z M72 88 L62 94 L68 98 Z" fill="#dfe3ea"/><path d="M57 94 L63 94 L64 98 L62 110 L58 110 L56 98 Z" fill="#e2543e"/>`;
     case "dress": return `<path d="M28 88 Q60 96 92 88 L104 114 Q60 120 16 114 Z" fill="#ff7eb6"/><path d="M30 96 Q60 103 90 96" fill="none" stroke="#d94f8e" stroke-width="4"/><circle cx="40" cy="106" r="2" fill="#fff"/><circle cx="60" cy="110" r="2" fill="#fff"/><circle cx="80" cy="106" r="2" fill="#fff"/>`;
     case "overalls": return S("#f4f6fa") + `<path d="M44 96 L76 96 L80 108 Q60 114 40 108 Z" fill="#3f6fb0"/><path d="M44 96 L38 88 M76 96 L82 88" stroke="#3f6fb0" stroke-width="4" stroke-linecap="round"/>`;
     case "varsity": return S("#2c3e75") + `<path d="M27 89 Q60 98 93 89" fill="none" stroke="#f4ead7" stroke-width="3.5"/><path d="M60 94 L60 110" stroke="#f4ead7" stroke-width="2"/><text x="44" y="106" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="11" fill="#f4ead7">S</text>`;
-    case "puffer": return `<path d="M22 86 Q60 94 98 86 C96 104 80 112 60 112 C40 112 24 104 22 86 Z" fill="#45d0c6"/><path d="M24 96 Q60 104 96 96 M30 104 Q60 111 90 104" fill="none" stroke="#2fa79e" stroke-width="2.5"/><path d="M60 92 L60 112" stroke="#2fa79e" stroke-width="2.5"/>`;
+    case "puffer": { const a = tint?.a || "#45d0c6", b = tint?.b || shade(a, 0.78); return `<path d="M22 86 Q60 94 98 86 C96 104 80 112 60 112 C40 112 24 104 22 86 Z" fill="${a}"/><path d="M24 96 Q60 104 96 96 M30 104 Q60 111 90 104" fill="none" stroke="${b}" stroke-width="2.5"/><path d="M60 92 L60 112" stroke="${b}" stroke-width="2.5"/>`; }
     case "labcoat": return S("#f4f6fa") + `<path d="M52 92 L60 106 L68 92 Z" fill="#4b98f7"/><path d="M46 88 L56 94 L52 104 Z M74 88 L64 94 L68 104 Z" fill="#dfe3ea"/><rect x="74" y="98" width="10" height="7" rx="1" fill="#dfe3ea"/>`;
     case "tux": return S("#23252e") + `<path d="M50 92 L60 110 L70 92 Q60 96 50 92 Z" fill="#fff"/><path d="M52 92 L60 96 L52 100 Z M68 92 L60 96 L68 100 Z" fill="${INK}"/>`;
-    case "raincoat": return `<path d="M24 87 Q60 95 96 87 C94 104 80 112 60 112 C40 112 26 104 24 87 Z" fill="#f2c94c"/><path d="M60 92 L60 112" stroke="#d9a925" stroke-width="2.5"/>`;
+    case "raincoat": { const a = tint?.a || "#f2c94c"; return `<path d="M24 87 Q60 95 96 87 C94 104 80 112 60 112 C40 112 26 104 24 87 Z" fill="${a}"/><path d="M60 92 L60 112" stroke="${tint?.b || shade(a, 0.85)}" stroke-width="2.5"/>`; }
     case "gi": { const a = tint?.a || "#d8432f", b = tint?.b || "#23252e", hi = shade(a, 1.3);
       return S(a) + `<path d="M52 89 L60 98 L68 89 Z" fill="${b}"/><path d="M44 88 L60 103 M76 88 L62 101" fill="none" stroke="${hi}" stroke-width="3" stroke-linecap="round"/><path d="M28 100 Q60 107 92 100 L92 105 Q60 112 28 105 Z" fill="${b}"/><path d="M60 104 L55 112 M60 104 L66 112" stroke="${b}" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="104" r="2.6" fill="${b}"/>`; }
     case "armor": { // two pec plates, a six-pack ab plate, shoulder pads, over a suit with sleeves. All three colors pickable.

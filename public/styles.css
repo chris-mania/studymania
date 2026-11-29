@@ -1182,3 +1182,4 @@ details summary{list-style:revert}
 @keyframes bSpin{50%{transform:translateX(var(--breach,-160px)) rotate(-360deg)}100%{transform:none}}
 
 .sw.natural{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--muted)}
+.sw.auto{background:repeating-linear-gradient(135deg,var(--surface) 0 5px,var(--line) 5px 10px);color:var(--fg);font-size:10px;font-weight:700;line-height:1}
