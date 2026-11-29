@@ -1156,20 +1156,41 @@ route(/^\/friends$/, async () => {
   app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1><p class="muted">Loading…</p></div>`;
   const r = await loadSocial(); if (location.hash !== "#/friends") return;
   if (!r) { app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1><p class="err">Couldn't load friends. Check your signal.</p></div>`; return; }
-  const rec = (f) => (f.record.w + f.record.l + f.record.t ? `Duels: you ${f.record.w}–${f.record.l}${f.record.t ? ` (${f.record.t} tie${f.record.t > 1 ? "s" : ""})` : ""}` : "No duels yet");
-  app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1>
-    <section class="card stack fcode"><span class="muted small">Your friend code</span><b class="code">${esc(r.code || "…")}</b>
+  const rec = (f) => (f.record.w + f.record.l + f.record.t ? `⚔️ You ${f.record.w}–${f.record.l}${f.record.t ? ` · ${plural(f.record.t, "tie")}` : ""}` : "⚔️ No duels yet");
+  const has = r.friends.length > 0, big = r.friends.length <= 2;
+  const rank = (f) => (!f.pet ? 2 : stageOf(f.pet.days).id === "egg" ? 1 : 0); // Maniacs first, then eggs, then no Maniac yet
+  const order = r.friends.map((f, i) => [f, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || (b[0].pet?.days || 0) - (a[0].pet?.days || 0));
+  // Each friend gets a little stage: their Maniac front and center (or their egg, or a hello if they haven't claimed one).
+  const look = (f, size) => {
+    if (!f.pet) return { art: `<span class="fc-none">${esc((f.username || "?")[0].toUpperCase())}</span>`, sub: "No Maniac yet" };
+    const st = stageOf(f.pet.days);
+    if (st.id === "egg") return { art: petSVG(f.pet, { size }), sub: `🥚 Egg · hatches in ${plural(Math.max(1, 3 - (f.pet.days || 0)), "study day")}` };
+    return { art: petSVG(f.pet, { size }), sub: `${f.pet_name ? `${esc(f.pet_name)} · ` : ""}${st.name}` };
+  };
+  const card = (f, i) => {
+    const l = look(f, big ? 150 : 96);
+    return `<section class="fcard ${big ? "big" : ""}"><button type="button" class="fc-stage" data-f="${i}" aria-label="@${esc(f.username)}">
+        <span class="fc-art">${l.art}</span><span class="fc-floor" aria-hidden="true"></span><span class="fc-more" aria-hidden="true">⋯</span>${f.coins_today ? `<span class="fc-coin">🪙 +${f.coins_today} today</span>` : ""}</button>
+      <div class="fc-info"><b class="fc-name">@${esc(f.username)}</b><span class="muted small">${l.sub}</span><span class="fc-rec">${rec(f)}</span></div>
+      <div class="fc-acts"><a class="btn primary sm" href="#/duel/new/${f.id}">⚔️ Duel</a><button class="btn sm" data-fm="${i}" aria-label="Message">💌${big ? " Message" : ""}</button><button class="btn sm" data-fg="${i}" aria-label="Send a fit">🎁${big ? " Gift" : ""}</button></div></section>`;
+  };
+  const codeCard = has
+    ? `<section class="card stack fsmall"><b>Add more friends</b><div class="fs-code"><span class="muted small">Your code</span><b>${esc(r.code || "…")}</b><button class="btn sm ghost" id="fc-copy">Copy</button><button class="btn sm" id="fc-share">Share</button></div>
+        <div class="row" style="gap:8px"><input id="fa-in" placeholder="Friend code or @username" autocomplete="off" autocapitalize="off" style="flex:1;min-width:0"><button class="btn primary" id="fa-go">Add</button></div></section>`
+    : `<section class="card stack fcode"><span class="muted small">Your friend code</span><b class="code">${esc(r.code || "…")}</b>
       <div class="row" style="gap:8px"><button class="btn sm" id="fc-share">Share code</button><button class="btn sm ghost" id="fc-copy">Copy</button></div>
       <span class="muted small">Friends can also find you on the leaderboard as <b>@${esc(ME.user.username || "")}</b>.</span></section>
     <section class="card stack" style="gap:8px"><b>Add a friend</b><div class="row" style="gap:8px"><input id="fa-in" placeholder="Friend code or @username" autocomplete="off" autocapitalize="off" style="flex:1;min-width:0"><button class="btn primary" id="fa-go">Add</button></div>
-      <span class="muted small">They get a request to accept first. Nothing is shared until they say yes.</span></section>
-    ${!r.has_push ? `<a class="notice" href="#/settings">🔔 <b style="display:inline">Turn on notifications</b> so you know when a friend sends a duel, a gift or a message.</a>` : ""}
+      <span class="muted small">They get a request to accept first. Nothing is shared until they say yes.</span></section>`;
+  const how = `<b>How friends work</b><span class="muted small">🪙 When a friend earns coins, you get a 5% bonus (they still keep all of theirs), and the same for them when you study.<br>💌 Send cute messages · 🎁 gift outfits · ⚔️ duel on your hardest words.<br>👀 Sometimes a friend's Maniac drops by during your lessons.</span>`;
+  app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends${has ? ` <span class="muted" style="font-size:.6em">· ${r.friends.length}</span>` : ""}</h1>
     ${r.incoming.length ? `<h2 class="sec">Requests</h2>${r.incoming.map((u, i) => `<div class="lbrow big"><span class="lb-pet">${petOrWave(u.pet, 40)}</span><div class="grow"><b>@${esc(u.username)}</b><span class="muted small">wants to be friends</span></div><button class="btn sm primary" data-acc="${i}">Accept</button><button class="btn sm ghost" data-dec="${i}">Decline</button></div>`).join("")}` : ""}
-    <h2 class="sec">Your friends${r.friends.length ? ` · ${r.friends.length}` : ""}</h2>
-    ${r.friends.length ? r.friends.map((f, i) => `<button type="button" class="lbrow big frow2" data-f="${i}"><span class="lb-pet">${petOrWave(f.pet, 44)}</span><div class="grow lb-who"><b>@${esc(f.username)}</b><span class="muted small">${rec(f)}${f.coins_today ? ` · 🪙 +${f.coins_today} today` : ""}</span></div><span aria-hidden="true">›</span></button>`).join("")
-      : `<div class="card"><p class="muted" style="margin:0">No friends yet. Share your code, or tap someone on the <a href="#/leaderboard">leaderboard</a>.</p></div>`}
+    ${has ? `<div class="fgrid ${big ? "big" : ""}">${order.map(([f, i]) => card(f, i)).join("")}</div>` : ""}
     ${r.outgoing.length ? `<p class="muted small">Waiting for: ${r.outgoing.map((u) => "@" + esc(u.username)).join(", ")}</p>` : ""}
-    <div class="card stack" style="gap:6px"><b>How friends work</b><span class="muted small">🪙 When a friend earns coins, you get a 5% bonus (they still keep all of theirs), and the same for them when you study.<br>💌 Send cute messages · 🎁 gift outfits · ⚔️ duel on your hardest words.<br>👀 Sometimes a friend's Maniac drops by during your lessons.</span></div>
+    ${codeCard}
+    ${!r.has_push ? `<a class="notice" href="#/settings">🔔 <b style="display:inline">Turn on notifications</b> so you know when a friend sends a duel, a gift or a message.</a>` : ""}
+    ${!has ? `<div class="card"><p class="muted" style="margin:0">No friends yet. Share your code, or tap someone on the <a href="#/leaderboard">leaderboard</a>.</p></div><div class="card stack" style="gap:6px">${how}</div>`
+      : `<details class="card fhow"><summary>How friends work</summary><div class="stack" style="gap:6px;margin-top:8px">${how.replace("<b>How friends work</b>", "")}</div></details>`}
   </div>`;
   const shareTxt = `Add me on Study Mania! My friend code is ${r.code}. https://studymania.app`;
   $("fc-copy").onclick = () => { navigator.clipboard?.writeText(r.code).then(() => toast("Code copied")).catch(() => toast(r.code)); };
@@ -1189,6 +1210,8 @@ route(/^\/friends$/, async () => {
   app.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => respondFriend(r.incoming[+b.dataset.acc], true)));
   app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => respondFriend(r.incoming[+b.dataset.dec], false)));
   app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => friendSheet(r.friends[+b.dataset.f])));
+  app.querySelectorAll("[data-fm]").forEach((b) => (b.onclick = () => msgSheet(r.friends[+b.dataset.fm])));
+  app.querySelectorAll("[data-fg]").forEach((b) => (b.onclick = () => giftSheet(r.friends[+b.dataset.fg])));
 });
 
 function friendSheet(f) {
