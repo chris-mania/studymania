@@ -6,6 +6,8 @@ import { item, owns, inSeason, stageOf } from "../public/pet.mjs";
 import { MSGS, msgText, checkMessage, FRIEND_MAX, FRIEND_SHARE, MSG_PER_DAY, DUEL } from "../public/social.mjs";
 
 const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
+// Everything a Maniac already has: bought or gifted, plus whatever it's wearing (its born hairstyle too).
+const hasItems = (pet) => (pet ? [...new Set([...(pet.owned || []), pet.hair, ...Object.values(pet.wear || {})].filter(Boolean))] : []);
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 const now = () => Date.now();
 
@@ -73,7 +75,7 @@ export async function social(path, method, req, env, user, day, h) {
     }
     const coinsRows = (await env.DB.prepare("SELECT from_id, coins FROM friend_coins WHERE to_id = ? AND day = ?").bind(user.id, day).all()).results;
     const coinsBy = Object.fromEntries(coinsRows.map((r) => [r.from_id, r.coins]));
-    const friends = rows.filter((r) => r.status === "accepted").map((r) => ({ ...who(r), pet_name: petName(r), has: parsePet(r.pet)?.owned || [], since: r.created, record: rec[r.id] || { w: 0, l: 0, t: 0 }, coins_today: coinsBy[r.id] || 0 }));
+    const friends = rows.filter((r) => r.status === "accepted").map((r) => ({ ...who(r), pet_name: petName(r), has: hasItems(parsePet(r.pet)), since: r.created, record: rec[r.id] || { w: 0, l: 0, t: 0 }, coins_today: coinsBy[r.id] || 0 }));
     const names = Object.fromEntries(rows.map((r) => [r.id, r]));
     const mine = petName(user);
     const msgs = (await env.DB.prepare(
@@ -169,7 +171,7 @@ export async function social(path, method, req, env, user, day, h) {
     if (!inSeason(it, day)) return err("That one's only in the shop during its holiday.");
     const pet = parsePet(f.pet);
     if (!pet) return err(`@${f.username} needs to claim their egg first.`);
-    if (owns(pet, 0, it.id)) return err(`@${f.username} already has that.`);
+    if (owns(pet, 0, it.id) || hasItems(pet).includes(it.id)) return err(`@${f.username} already has that. Pick something else!`);
     if ((user.points || 0) < it.price) return err("Not enough coins yet.");
     pet.owned.push(it.id);
     await env.DB.batch([

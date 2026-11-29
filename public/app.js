@@ -1256,7 +1256,7 @@ function msgSheet(f) {
   }));
 }
 function giftSheet(f) {
-  const T = todayStr(), has = new Set(f.has || []);
+  const T = todayStr(), has = new Set([...(f.has || []), f.pet?.hair, ...Object.values(f.pet?.wear || {})].filter(Boolean)); // never offer what they already have
   const ORDER = { top: 0, hat: 1, glasses: 2, hair: 3 };
   const list = ITEMS.filter((it) => it.price > 0 && it.slot !== "freeze" && inSeason(it, T) && !has.has(it.id)).sort((a, b) => (!!b.season - !!a.season) || ORDER[a.slot] - ORDER[b.slot]);
   const onFriend = (it) => {
@@ -1271,6 +1271,9 @@ function giftSheet(f) {
   el.querySelector("#gs-x").onclick = () => el.remove();
   el.querySelectorAll("[data-g]").forEach((b) => (b.onclick = async () => {
     const it = list[+b.dataset.g];
+    // Double-check with the latest info, in case they got it since this list opened.
+    const fresh = (await loadSocial())?.friends.find((x) => x.id === f.id);
+    if (fresh?.has?.includes(it.id)) { b.remove(); return toast(`@${f.username} already has the ${it.name}. Pick something else!`); }
     if ((ME.user.points || 0) < it.price) return toast(`You need 🪙 ${fmt(it.price - (ME.user.points || 0))} more for that one.`);
     if (!(await confirmSheet(`Send the ${esc(it.name)}?`, `🪙 ${fmt(it.price)} from your coins. @${esc(f.username)} gets it right away.`, "Send gift 🎁"))) return;
     try { await api("/friends/gift", { method: "POST", body: { to: f.id, item: it.id } }); el.remove(); await loadMe(); toast(`🎁 Sent! @${f.username} will see it on their Home screen.`, 4000); chime("good"); await loadSocial(); }
