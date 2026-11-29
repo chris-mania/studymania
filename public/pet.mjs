@@ -65,7 +65,7 @@ export const ITEMS = [
   ["candycane", "glasses", "Candy cane specs", 500, { season: ["11-28", "12-31"] }],
   // glasses
   ["round", "glasses", "Round glasses", 400], ["square", "glasses", "Square frames", 400], ["shades", "glasses", "Sunglasses", 600], ["hearts", "glasses", "Heart glasses", 600],
-  ["aviators", "glasses", "Aviators", 1000], ["goggles", "glasses", "Ski goggles", 800], ["monocle", "glasses", "Monocle", 1500], ["stars", "glasses", "Star glasses", 5000],
+  ["aviators", "glasses", "Aviators", 1000], ["goggles", "glasses", "Ski goggles", 800], ["silvergog", "glasses", "Silver goggles", 500], ["monocle", "glasses", "Monocle", 1500], ["stars", "glasses", "Star glasses", 5000],
   // hats
   ["beanie", "hat", "Beanie", 800], ["cap", "hat", "Cap", 800], ["backcap", "hat", "Backwards cap", 800], ["party", "hat", "Party hat", 600],
   ["bucket", "hat", "Bucket hat", 1000], ["beret", "hat", "Beret", 1000], ["flowers", "hat", "Flower crown", 1000], ["headphones", "hat", "Headphones", 1200],
@@ -206,11 +206,21 @@ let uid = 0;
 const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f))); return `#${((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, "0")}`; };
 const INK = "#14161c";
 // Where the face sits on each body.
+const JELLY_CAP = new Set(["spiky", "flame", "afro", "wavy", "curls", "zap", "long", "swoop", "bedhead", "braids", "buns", "ponytail", "topknot", "bowl", "buzz"]);
 const GEO = {
   fuzz: { top: 42, eyeY: 72, ex: [47, 73], mouthY: 89, cheekY: 87, neck: 97 },
   jelly: { top: 34, eyeY: 74, ex: [48, 72], mouthY: 92, cheekY: 90, neck: 99 },
   sticker: { top: 44, eyeY: 72, ex: [48, 72], mouthY: 92, cheekY: 86, neck: 99 },
   puff: { top: 36, eyeY: 68, ex: [48, 72], mouthY: 84, cheekY: 82, neck: 93 },
+};
+// Fitted tops (mock, behind opts.fit): trim the shirt to the body's own shape so nothing pokes out.
+// Sticker also gets its thick outline drawn back on top, so the clothes look tucked inside the sticker.
+const baseFill = (t) => (t.match(/fill="(#[0-9a-fA-F]{3,6})"/) || [])[1] || "#4b98f7"; // the shirt's main color
+const under = (t) => `<path d="M14 91 Q60 100 106 91 L106 120 L14 120 Z" fill="${baseFill(t)}"/>`; // fills the corners below the neckline
+const FIT = {
+  sticker: (t, id) => `<defs><clipPath id="sc${id}"><path d="M30 62 Q30 46 46 46 L74 46 Q90 46 90 62 L90 92 Q90 108 74 108 L46 108 Q30 108 30 92 Z"/></clipPath></defs><g clip-path="url(#sc${id})" style="transform-box:view-box"><g transform="translate(60 98) scale(.9 1.08) translate(-60 -98)" style="transform-box:view-box">${under(t)}${t}</g></g><path d="M28 62 Q28 44 46 44 L74 44 Q92 44 92 62 L92 92 Q92 110 74 110 L46 110 Q28 110 28 92 Z" fill="none" stroke="${INK}" stroke-width="4"/>`,
+  jelly: (t, id) => `<defs><clipPath id="jc${id}"><path d="M60 34 C84 34 94 70 96 96 Q96 110 82 110 L38 110 Q24 110 24 96 C26 70 36 34 60 34 Z"/></clipPath></defs><g clip-path="url(#jc${id})" style="transform-box:view-box"><g transform="translate(60 98) scale(1.02 1.1) translate(-60 -98)" style="transform-box:view-box">${under(t)}${t}</g></g>`,
+  fuzz: (t, id) => `<defs><clipPath id="fc${id}"><ellipse cx="60" cy="76" rx="38" ry="34"/><rect x="0" y="80" width="120" height="0"/></clipPath></defs><g clip-path="url(#fc${id})" style="transform-box:view-box">${t}</g>`,
 };
 function bodySVG(sp, skin) {
   if (sp === "jelly") return `<path d="M60 34 C84 34 94 70 96 96 Q96 110 82 110 L38 110 Q24 110 24 96 C26 70 36 34 60 34 Z" fill="${skin}"/><ellipse cx="42" cy="58" rx="5" ry="10" fill="#fff" opacity=".45" transform="rotate(20 42 58)"/>`;
@@ -353,7 +363,7 @@ function actParts(act, g, eye) {
 }
 function mouthSVG(g, mood) {
   const y = g.mouthY;
-  if (mood === "happy") return `<path d="M47 ${y - 4} Q60 ${y + 18} 73 ${y - 4} Z" fill="${INK}"/><path d="M53 ${y + 5} Q60 ${y + 10} 67 ${y + 5} Q60 ${y + 14} 53 ${y + 5} Z" fill="#ff7eb6"/>`;
+  if (mood === "happy") return `<path d="M47 ${y - 4} Q60 ${y + 18} 73 ${y - 4} Z" fill="${INK}"/><ellipse cx="60" cy="${y + 3.8}" rx="4.6" ry="2.2" fill="#ff7eb6"/>`; // a little tongue tucked inside (not a lip)
   if (mood === "yikes") return `<path d="M48 ${y + 4} Q52 ${y} 56 ${y + 4} Q60 ${y + 8} 64 ${y + 4} Q68 ${y} 72 ${y + 4}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
   if (mood === "sleep") return `<ellipse cx="60" cy="${y + 3}" rx="3" ry="3.5" fill="${INK}"/>`;
   return `<path d="M52 ${y} Q60 ${y + 7} 68 ${y}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
@@ -448,6 +458,9 @@ function topSVG(id, gid, tint, sp) {
 function glassesSVG(id) { // drawn for eyes at (47,64) and (73,64)
   const arms = (c, w = 3) => `<path d="M35 61 L23 58 M85 61 L97 58" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
   switch (id) {
+    case "silvergog": return `<path d="M22 62 Q24 57 35 60 M85 60 Q96 57 98 62" fill="none" stroke="#5b6475" stroke-width="5" stroke-linecap="round"/>`
+      + [47, 73].map((x) => `<circle cx="${x}" cy="64" r="12.5" fill="#cfe8ff" fill-opacity=".35"/><circle cx="${x}" cy="64" r="12.5" fill="none" stroke="#c9d3e3" stroke-width="4.5"/><circle cx="${x}" cy="64" r="12.5" fill="none" stroke="#8d97a8" stroke-width="1.2" stroke-dasharray="2 4"/><path d="M${x - 7} ${59} Q${x - 4} ${55} ${x + 1} ${55}" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>`).join("")
+      + `<path d="M58.5 63 Q60 60 61.5 63" fill="none" stroke="#c9d3e3" stroke-width="4"/>`;
     case "round": return `<circle cx="47" cy="64" r="11" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="73" cy="64" r="11" fill="none" stroke="${INK}" stroke-width="3"/><path d="M58 63 L62 63" stroke="${INK}" stroke-width="3"/>` + arms(INK);
     case "square": return `<rect x="35" y="54" width="23" height="19" rx="3" fill="none" stroke="${INK}" stroke-width="4"/><rect x="62" y="54" width="23" height="19" rx="3" fill="none" stroke="${INK}" stroke-width="4"/><path d="M58 60 L62 60" stroke="${INK}" stroke-width="4"/>` + arms(INK, 3.5);
     case "shades": return `<path d="M34 56 L58 56 L56 70 Q46 76 36 70 Z" fill="${INK}"/><path d="M62 56 L86 56 L84 70 Q74 76 64 70 Z" fill="${INK}"/><path d="M58 58 L62 58" stroke="${INK}" stroke-width="3"/><path d="M40 60 L46 60 M66 60 L72 60" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>` + arms(INK);
@@ -523,7 +536,7 @@ export function petSVG(p, opts = {}) {
   const topRaw = wear.top ? topSVG(wear.top, id, tintOf(p, wear.top), sp) : "";
   const top = topRaw && sp === "puff"
     ? `<defs><clipPath id="pc${id}"><circle cx="60" cy="66" r="32"/><circle cx="34" cy="76" r="18"/><circle cx="86" cy="76" r="18"/><circle cx="44" cy="94" r="14"/><circle cx="76" cy="94" r="14"/><circle cx="60" cy="98" r="14"/><rect x="0" y="0" width="120" height="0"/></clipPath></defs><g clip-path="url(#pc${id})" style="transform-box:view-box"><g transform="translate(60 86) scale(1.45 1.4) translate(-60 -86)" style="transform-box:view-box">${topRaw}</g></g>`
-    : topRaw;
+    : topRaw && opts.fit && FIT[sp] ? FIT[sp](topRaw, id, p.skin) : topRaw;
   const elderBits = elder ? `<path d="M${g.ex[0] - 13} ${g.eyeY - 12} Q${g.ex[0]} ${g.eyeY - 20} ${g.ex[0] + 11} ${g.eyeY - 10}" fill="none" stroke="#e3e7ee" stroke-width="5" stroke-linecap="round"/><path d="M${g.ex[1] - 11} ${g.eyeY - 10} Q${g.ex[1]} ${g.eyeY - 20} ${g.ex[1] + 13} ${g.eyeY - 12}" fill="none" stroke="#e3e7ee" stroke-width="5" stroke-linecap="round"/>${mood === "idle" ? `<path d="M45 ${g.mouthY + 3} Q52 ${g.mouthY - 5} 60 ${g.mouthY + 1} Q68 ${g.mouthY - 5} 75 ${g.mouthY + 3} Q68 ${g.mouthY + 9} 60 ${g.mouthY + 5} Q52 ${g.mouthY + 9} 45 ${g.mouthY + 3} Z" fill="#e3e7ee"/>` : ""}` : "";
   const blank = !!opts.faceless; // the grey stand-in in the shop: no face at all
   const cheeks = blank || mood === "sleep" || sp === "sticker" ? "" : `<ellipse cx="${g.ex[0] - 12}" cy="${g.cheekY}" rx="6" ry="3.5" fill="#ff7eb6" opacity=".45"/><ellipse cx="${g.ex[1] + 12}" cy="${g.cheekY}" rx="6" ry="3.5" fill="#ff7eb6" opacity=".45"/>`;
@@ -534,7 +547,9 @@ export function petSVG(p, opts = {}) {
     + (hurt >= 3 ? `<g class="p-dizzy" style="transform-origin:60px ${g.top - 4}px">${[0, 120, 240].map((a) => `<path transform="rotate(${a} 60 ${g.top - 4}) translate(0 -2)" d="M82 ${g.top - 6} L84 ${g.top - 1} L89 ${g.top} L84 ${g.top + 1} L82 ${g.top + 6} L80 ${g.top + 1} L75 ${g.top} L80 ${g.top - 1} Z" fill="#f2c94c"/>`).join("")}</g>` : "");
   const act = !blank && mood === "idle" && opts.act ? actParts(opts.act, g, p.eye) : {};
   const butterflyTop = opts.act === "butterfly" ? `<g class="a-flypath" style="--top:${g.top - 6}px">${act.front}</g>` : "";
-  const inner = `${hideHair ? "" : mv(hp.back)}${bodySVG(sp, p.skin)}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
+  // Jelly's pointy tip pokes through the middle of fuller styles: tuck a hair-colored cap over it first.
+  const jellyCap = sp === "jelly" && !hideHair && JELLY_CAP.has(p.hair) ? `<path d="M37 53 C39 40 48 32 60 32 C72 32 81 40 83 53 Q60 45 37 53 Z" fill="${hairColor}"/>` : "";
+  const inner = `${hideHair ? "" : mv(hp.back)}${bodySVG(sp, p.skin)}${jellyCap}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
     ${glassesId && mood !== "sleep" ? `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>` : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
   const scale = { baby: 0.6, kid: 0.74, teen: 0.88 }[stage] || 1;
   const moveCls = mood === "happy" ? "p-jump" : mood === "yikes" ? "p-shiver" : mood === "sleep" ? "p-breathe" : `p-${sp}${elder ? " p-slow" : ""}`;
