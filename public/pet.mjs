@@ -224,13 +224,71 @@ function eyesSVG(sp, g, eye, mood, elder) {
 }
 // Calm little activities for lessons. Drawn inside the Maniac's own coordinates, so they fit every
 // body type, age, hat and shirt. Each can swap the eyes and/or mouth and add props in front.
-export const ACTS = ["eat", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly"];
+export const ACTS = ["eat", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly",
+  "nap", "flower", "icecream", "chick", "paint", "soap", "cocoa", "wink", "teddy", "pinwheel"];
 function actParts(act, g, eye) {
   const [a, b] = g.ex, y = g.eyeY, m = g.mouthY, rx = b + 16;
   const smile = `<path d="M52 ${m} Q60 ${m + 7} 68 ${m}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
   const happyEyes = [a, b].map((x) => `<path d="M${x - 9} ${y + 2} Q${x} ${y - 9} ${x + 9} ${y + 2}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/>`).join("");
   const lookDown = [a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><circle cx="${x}" cy="${y + 4}" r="6" fill="${eye}"/><circle cx="${x}" cy="${y + 5}" r="3" fill="${INK}"/><path d="M${x - 10} ${y - 3} Q${x} ${y - 8} ${x + 10} ${y - 3}" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`).join("");
+  const look = (dx, dy) => [a, b].map((x) => `<circle cx="${x}" cy="${y}" r="10" fill="#fff"/><circle cx="${x + dx}" cy="${y + dy}" r="6" fill="${eye}"/><circle cx="${x + dx}" cy="${y + dy}" r="3" fill="${INK}"/><circle cx="${x + dx + 2}" cy="${y + dy - 2}" r="1.5" fill="#fff"/>`).join("");
+  const blush = `<ellipse cx="${a - 12}" cy="${g.cheekY}" rx="7" ry="4" fill="#ff5c9a" opacity=".5"/><ellipse cx="${b + 12}" cy="${g.cheekY}" rx="7" ry="4" fill="#ff5c9a" opacity=".5"/>`;
+  const ooh = `<ellipse cx="60" cy="${m + 2}" rx="3.2" ry="3.6" fill="${INK}"/>`;
+  const sparkle = (x, yy, cls = "a-pop", d = 0) => `<path class="${cls}" style="animation-delay:${d}s;transform-origin:${x}px ${yy}px" d="M${x} ${yy - 5} L${x + 1.4} ${yy - 1.4} L${x + 5} ${yy} L${x + 1.4} ${yy + 1.4} L${x} ${yy + 5} L${x - 1.4} ${yy + 1.4} L${x - 5} ${yy} L${x - 1.4} ${yy - 1.4} Z" fill="#f2c94c"/>`;
   switch (act) {
+    case "nap": return { // dozing with little z's floating up
+      eyes: [a, b].map((x) => `<path d="M${x - 8} ${y + 1} Q${x} ${y + 7} ${x + 8} ${y + 1}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`).join(""),
+      mouth: `<path d="M56 ${m + 1} Q60 ${m + 4} 64 ${m + 1}" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`,
+      front: [0, 1, 2].map((i) => `<text class="a-z" style="animation-delay:${-i * 1.2}s" x="${rx - 2 + i * 4}" y="${y - 6 - i * 2}" font-family="Fredoka,sans-serif" font-weight="700" font-size="${9 + i * 2}" fill="#8fb3ff">z</text>`).join(""),
+    };
+    case "flower": return { // sniffing a little flower
+      eyes: happyEyes + blush, mouth: smile,
+      front: `<g class="a-flower" style="transform-origin:${rx - 6}px ${m + 16}px"><path d="M${rx - 6} ${m + 16} Q${rx - 2} ${m + 4} ${rx - 3} ${m - 6}" fill="none" stroke="#2bb673" stroke-width="2.2" stroke-linecap="round"/><path d="M${rx - 3} ${m + 7} Q${rx + 1} ${m + 2} ${rx + 5} ${m + 4} Q${rx + 1} ${m + 8} ${rx - 3} ${m + 7} Z" fill="#2bb673"/>
+        ${[0, 72, 144, 216, 288].map((r) => { const t = (r - 90) * Math.PI / 180; return `<circle cx="${(rx - 3 + 3.6 * Math.cos(t)).toFixed(1)}" cy="${(m - 6.5 + 3.6 * Math.sin(t)).toFixed(1)}" r="3.3" fill="#ff7eb6"/>`; }).join("")}<circle cx="${rx - 3}" cy="${m - 6.5}" r="2.6" fill="#f2c94c"/></g>${sparkle(rx + 8, m - 14, "a-pop", 0)}`,
+    };
+    case "icecream": return { // little licks of an ice cream cone
+      eyes: happyEyes,
+      mouth: `<ellipse cx="60" cy="${m + 2}" rx="5" ry="4" fill="${INK}"/><ellipse class="a-lick" cx="63" cy="${m + 3}" rx="3.6" ry="2.4" fill="#ff7eb6"/>`,
+      front: `<path d="M69 ${m + 4} L81 ${m + 4} L75 ${m + 18} Z" fill="#e8a35a" stroke="#c8742a" stroke-width="1"/><path d="M71 ${m + 7} L79 ${m + 11} M79 ${m + 7} L72 ${m + 11}" stroke="#c8742a" stroke-width=".8"/>
+        <circle cx="75" cy="${m + 1}" r="6.5" fill="#ff9ccb"/><circle cx="72" cy="${m - 1}" r="1.6" fill="#fff" opacity=".7"/><path d="M78 ${m + 5} Q79 ${m + 8} 77.5 ${m + 9}" stroke="#ff9ccb" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="75" cy="${m - 6}" r="1.6" fill="#d8432f"/>`,
+    };
+    case "chick": { const cx = 64, cy = g.top - 6; return { // a tiny chick hopping on its head
+      eyes: look(0, -4), mouth: smile,
+      front: `<g class="a-chick" style="transform-origin:${cx}px ${cy + 6}px"><ellipse cx="${cx}" cy="${cy + 1}" rx="7" ry="5.5" fill="#f7e27a"/><circle cx="${cx + 4}" cy="${cy - 4}" r="4.2" fill="#f7e27a"/><path d="M${cx + 8} ${cy - 4.5} L${cx + 11} ${cy - 3.5} L${cx + 8} ${cy - 2.5} Z" fill="#ff8a1f"/><circle cx="${cx + 5.4}" cy="${cy - 5}" r="1" fill="${INK}"/><path d="M${cx - 4} ${cy} Q${cx - 1} ${cy + 3} ${cx + 2} ${cy}" fill="none" stroke="#e8c84a" stroke-width="1.5" stroke-linecap="round"/></g>
+        <text class="a-note" x="${cx + 12}" y="${cy - 8}" font-family="Fredoka,sans-serif" font-weight="700" font-size="8" fill="#f2c94c">♪</text>`,
+    }; }
+    case "paint": return { // painting tiny dots on a little canvas
+      eyes: look(3, 1),
+      mouth: `<path d="M55 ${m + 1} Q60 ${m + 5} 65 ${m + 1}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`,
+      front: `<rect x="${rx - 4}" y="${m - 12}" width="18" height="15" rx="2" fill="#fff" stroke="#c9d3e3" stroke-width="1.2"/><circle class="a-d1" cx="${rx + 1}" cy="${m - 7}" r="2.2" fill="#ff7eb6"/><circle class="a-d2" cx="${rx + 8}" cy="${m - 8}" r="2.2" fill="#4b98f7"/><circle class="a-d3" cx="${rx + 5}" cy="${m - 2}" r="2.2" fill="#f2c94c"/>
+        <g class="a-brush" style="transform-origin:${rx - 8}px ${m + 12}px"><path d="M${rx - 8} ${m + 12} L${rx} ${m - 2}" stroke="#a86b3c" stroke-width="2.4" stroke-linecap="round"/><path d="M${rx} ${m - 2} L${rx + 1.6} ${m - 5}" stroke="#8d5bd6" stroke-width="3" stroke-linecap="round"/></g>`,
+    };
+    case "soap": { const wx = rx - 2, wy = m - 4; return { // blowing soap bubbles from a little wand
+      eyes: look(2, -2), mouth: ooh,
+      front: `<path d="M${wx - 6} ${m + 14} L${wx} ${wy + 4}" stroke="#ff8a1f" stroke-width="2" stroke-linecap="round"/><circle cx="${wx + 1}" cy="${wy}" r="4" fill="none" stroke="#ff8a1f" stroke-width="1.8"/>
+        ${[0, 1, 2].map((i) => `<g class="a-soap" style="animation-delay:${-i * 1.1}s"><circle cx="${wx + 4}" cy="${wy - 4}" r="${3 + i}" fill="#bfe6ff" fill-opacity=".35" stroke="#8fd0ff" stroke-width="1"/><circle cx="${wx + 3}" cy="${wy - 5.5}" r="1" fill="#fff"/></g>`).join("")}`,
+    }; }
+    case "cocoa": return { // cozy mug of cocoa, steam curling up
+      eyes: happyEyes + blush, mouth: smile,
+      front: `<rect x="${rx - 8}" y="${m}" width="13" height="13" rx="2.5" fill="#d8432f"/><path d="M${rx + 5} ${m + 3} Q${rx + 10} ${m + 3} ${rx + 10} ${m + 7} Q${rx + 10} ${m + 10} ${rx + 5} ${m + 10}" fill="none" stroke="#d8432f" stroke-width="2"/><ellipse cx="${rx - 1.5}" cy="${m + 1}" rx="5.5" ry="1.5" fill="#7a4a2a"/><circle cx="${rx - 3}" cy="${m + 6}" r="1.5" fill="#fff" opacity=".8"/><circle cx="${rx + 1}" cy="${m + 8}" r="1.2" fill="#fff" opacity=".8"/>
+        ${[0, 1].map((i) => `<path class="a-steam" style="animation-delay:${-i * 1.3}s" d="M${rx - 4 + i * 5} ${m - 2} Q${rx - 7 + i * 5} ${m - 6} ${rx - 4 + i * 5} ${m - 9} Q${rx - 1 + i * 5} ${m - 12} ${rx - 4 + i * 5} ${m - 15}" fill="none" stroke="#c9d3e3" stroke-width="1.6" stroke-linecap="round"/>`).join("")}`,
+    };
+    case "wink": return { // a playful wink with a sparkle
+      eyes: `<circle cx="${a}" cy="${y}" r="10" fill="#fff"/><circle cx="${a + 1}" cy="${y + 1}" r="6" fill="${eye}"/><circle cx="${a + 1}" cy="${y + 1}" r="3" fill="${INK}"/><circle cx="${a + 3}" cy="${y - 2}" r="1.6" fill="#fff"/>
+        <g class="a-wo"><circle cx="${b}" cy="${y}" r="10" fill="#fff"/><circle cx="${b + 1}" cy="${y + 1}" r="6" fill="${eye}"/><circle cx="${b + 1}" cy="${y + 1}" r="3" fill="${INK}"/><circle cx="${b + 3}" cy="${y - 2}" r="1.6" fill="#fff"/></g><path class="a-wc" d="M${b - 8} ${y + 1} Q${b} ${y - 7} ${b + 8} ${y + 1}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/>`,
+      mouth: `<path d="M53 ${m} Q60 ${m + 7} 67 ${m}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path class="a-wc" d="M62 ${m + 3} Q65 ${m + 8} 67 ${m + 3} Z" fill="#ff7eb6"/>`,
+      front: sparkle(b + 14, y - 8, "a-wstar"),
+    };
+    case "teddy": return { // hugging a tiny teddy bear
+      eyes: happyEyes + blush, mouth: smile,
+      front: `<g class="a-teddy" style="transform-origin:60px ${m + 30}px"><ellipse cx="60" cy="${m + 24}" rx="9" ry="7" fill="#b07a4a"/><circle cx="60" cy="${m + 14}" r="7.5" fill="#b07a4a"/><circle cx="54" cy="${m + 8.5}" r="2.8" fill="#b07a4a"/><circle cx="66" cy="${m + 8.5}" r="2.8" fill="#b07a4a"/><circle cx="54" cy="${m + 8.5}" r="1.3" fill="#e8b48a"/><circle cx="66" cy="${m + 8.5}" r="1.3" fill="#e8b48a"/>
+        <ellipse cx="60" cy="${m + 16.5}" rx="3.6" ry="2.6" fill="#e8b48a"/><circle cx="57" cy="${m + 13}" r="1" fill="${INK}"/><circle cx="63" cy="${m + 13}" r="1" fill="${INK}"/><circle cx="60" cy="${m + 15.6}" r="1" fill="${INK}"/><path d="M57 ${m + 22} Q60 ${m + 20} 63 ${m + 22} Q60 ${m + 26} 57 ${m + 22} Z" fill="#ff7eb6"/></g>`,
+    };
+    case "pinwheel": { const px = rx - 2, py = m - 10; return { // a pinwheel turning in the breeze
+      eyes: look(2, -2), mouth: ooh,
+      front: `<path d="M${px - 4} ${m + 14} L${px} ${py}" stroke="#c9d3e3" stroke-width="2" stroke-linecap="round"/><g class="a-pin" style="transform-origin:${px}px ${py}px">${[["#d8432f", 0], ["#f2c94c", 90], ["#4b98f7", 180], ["#2bb673", 270]].map(([c, r]) => { const rot = (dx, dy) => { const t = r * Math.PI / 180; return `${(px + dx * Math.cos(t) - dy * Math.sin(t)).toFixed(1)} ${(py + dx * Math.sin(t) + dy * Math.cos(t)).toFixed(1)}`; };
+          return `<path d="M${px} ${py} L${rot(0, -8)} L${rot(6, -3)} Z" fill="${c}"/>`; }).join("")}</g><circle cx="${px}" cy="${py}" r="1.5" fill="#fff"/>`,
+    }; }
     case "eat": {
       // Little bites: the mouth opens, a chunk of the wing disappears, chew chew, repeat. Then a fresh wing.
       const wx = 70, wy = m - 1;

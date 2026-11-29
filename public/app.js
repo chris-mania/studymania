@@ -803,7 +803,8 @@ async function petGrowDay() {
 const petSize = (s) => (s && (s.classList.contains("onq") || s.classList.contains("oncard")) ? (s.classList.contains("young") ? 132 : 104) : 44);
 // Each new question gets a different little idle move, so the Maniac feels alive (works for every look).
 // Calm, slow moves so the Maniac feels alive without pulling your eyes off the question.
-const IDLES = ["float", "sway", "admire", "eat", "toy", "dance", "look", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly"];
+const IDLES = ["float", "sway", "admire", "eat", "toy", "dance", "look", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly",
+  "nap", "flower", "icecream", "chick", "paint", "soap", "cocoa", "wink", "teddy", "pinwheel"];
 const IN_SVG = new Set(ACTS);
 let idleLast = "";
 function pickIdle() { const opts = IDLES.filter((x) => x !== idleLast); idleLast = opts[Math.floor(Math.random() * opts.length)]; return idleLast; }
@@ -840,22 +841,24 @@ let reactT = 0, REACT = null, celIdx = 0;
 function petReact(kind) { // good | bad | streak
   const p = myPet(); if (!p || petMode() !== "on") return;
   const ms = kind === "streak" ? 1800 : 1300;
-  REACT = { mood: kind === "bad" ? "yikes" : "happy", big: kind === "streak", until: Date.now() + ms };
+  REACT = { mood: kind === "bad" ? "yikes" : "happy", big: false, until: Date.now() + ms };
   const s = app.querySelector(".sesspet");
   if (s) {
     petFill(s, p, REACT.mood); s.classList.toggle("big", REACT.big);
-    const CELS = ["cel-jump", "cel-spin", "cel-confetti", "cel-flip"];
+    const CELS = ["cel-hop", "cel-squish", "cel-wiggle", "cel-confetti"];
     s.classList.remove("egg-hop", "egg-no", "cel-shake", ...CELS); void s.offsetWidth;
     if (stageOf(p.days).id === "egg") s.classList.add(kind === "bad" ? "egg-no" : "egg-hop"); // an egg can't make faces
     else if (kind === "bad") s.classList.add("cel-shake");
     else {
-      // Right answers rotate through a few celebrations: jump, spin, confetti pop, backflip.
-      const c = CELS[celIdx++ % CELS.length]; s.classList.add(c);
+      // Right answers rotate through calm celebrations that stay on the ground: hop, squish, wiggle, confetti.
+      // Each one also pops a few hearts or sparkles; a 5-in-a-row streak gets confetti.
+      const c = kind === "streak" ? "cel-confetti" : CELS[celIdx++ % CELS.length]; s.classList.add(c);
+      if (c !== "cel-confetti") { const fx = document.createElement("i"), sym = ["♥", "✦", "♪"][celIdx % 3]; fx.className = "pfx"; fx.innerHTML = [-16, 0, 16].map((x, i) => `<b style="--x:${x}px;--d:${i * 0.12}s;--c:${["#ff5c9a", "#f2c94c", "#8d5bd6"][(celIdx + i) % 3]}">${sym}</b>`).join(""); s.appendChild(fx); setTimeout(() => fx.remove(), 1500); }
       if (c === "cel-confetti") { const cf = document.createElement("i"); cf.className = "pconf"; cf.innerHTML = Array.from({ length: 12 }, (_, i) => `<b style="--a:${i * 30}deg;--c:${["#f2c94c", "#4b98f7", "#8bd795", "#ff9f5a", "#e58bd8"][i % 5]}"></b>`).join(""); s.appendChild(cf); setTimeout(() => cf.remove(), 1200); }
     }
   }
   clearTimeout(reactT);
-  reactT = setTimeout(() => { REACT = null; const t = app.querySelector(".sesspet"); if (t && myPet()) { petFill(t, myPet(), "idle"); t.classList.remove("big", "cel-jump", "cel-spin", "cel-confetti", "cel-flip", "cel-shake"); } }, ms);
+  reactT = setTimeout(() => { REACT = null; const t = app.querySelector(".sesspet"); if (t && myPet()) { petFill(t, myPet(), "idle"); t.classList.remove("big", "cel-hop", "cel-squish", "cel-wiggle", "cel-confetti", "cel-shake"); } }, ms);
 }
 // Game XP: a quarter of your score, at most 50 a game and 150 a day from games.
 function gameXp(score) {

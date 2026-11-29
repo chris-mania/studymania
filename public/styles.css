@@ -1099,7 +1099,57 @@ details summary{list-style:revert}
 @keyframes aFly{0%{transform:translate(112px,calc(var(--top) - 34px))}20%{transform:translate(90px,calc(var(--top) - 20px))}38%,70%{transform:translate(60px,var(--top))}85%{transform:translate(28px,calc(var(--top) - 28px))}100%{transform:translate(112px,calc(var(--top) - 34px))}}
 .a-flap{animation:aFlap .35s ease-in-out infinite}
 @keyframes aFlap{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.35)}}
-@media (prefers-reduced-motion: reduce){.pprop,.pet [class^="a-"]{animation:none !important}.a-open,.a-yawn,.a-eyesshut{opacity:0}}
+
+/* 10 more calm activities */
+.idle-nap{animation:iNap 4s ease-in-out infinite}
+@keyframes iNap{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,.98)}}
+.a-z{opacity:0;animation:aZ 3.6s ease-out infinite}
+@keyframes aZ{0%{opacity:0;transform:translate(0,4px)}25%{opacity:1}100%{opacity:0;transform:translate(6px,-14px)}}
+.idle-flower,.idle-icecream,.idle-paint,.idle-soap,.idle-pinwheel,.idle-chick{animation:iFloat 6s ease-in-out infinite}
+.idle-cocoa,.idle-teddy{animation:iFloat 7s ease-in-out infinite}
+.idle-wink{animation:iAdmire 5s ease-in-out infinite}
+.a-flower{animation:aFlower 3.5s ease-in-out infinite}
+@keyframes aFlower{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.a-pop{animation:aPopS 2.4s ease-in-out infinite}
+@keyframes aPopS{0%,100%{transform:scale(.3);opacity:0}40%,60%{transform:scale(1);opacity:1}}
+.a-lick{animation:aLick 2.2s ease-in-out infinite}
+@keyframes aLick{0%,30%,100%{transform:translateX(0);opacity:0}40%,60%{transform:translateX(5px);opacity:1}70%{transform:translateX(0);opacity:1}}
+.a-chick{animation:aChick 2.6s ease-in-out infinite}
+@keyframes aChick{0%,40%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}60%{transform:translateY(0)}70%{transform:translateY(-2px)}}
+.a-d1,.a-d2,.a-d3{opacity:0;animation:aDot 6s infinite}
+.a-d2{animation-name:aDot2}.a-d3{animation-name:aDot3}
+@keyframes aDot{0%,14%{opacity:0}16%,92%{opacity:1}100%{opacity:0}}
+@keyframes aDot2{0%,44%{opacity:0}46%,92%{opacity:1}100%{opacity:0}}
+@keyframes aDot3{0%,74%{opacity:0}76%,92%{opacity:1}100%{opacity:0}}
+.a-brush{animation:aBrush 2s ease-in-out infinite}
+@keyframes aBrush{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+.a-soap{opacity:0;animation:aSoap 3.3s ease-out infinite}
+@keyframes aSoap{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(10px,-22px) scale(1.1)}}
+.a-steam{opacity:0;animation:aSteam 2.6s ease-out infinite}
+@keyframes aSteam{0%{opacity:0;transform:translateY(2px)}30%{opacity:.9}100%{opacity:0;transform:translateY(-6px)}}
+.a-wo{animation:aWo 4s infinite}.a-wc{opacity:0;animation:aWc 4s infinite}
+@keyframes aWo{0%,54.9%,85%,100%{opacity:1}55%,84.9%{opacity:0}}
+@keyframes aWc{0%,54.9%,85%,100%{opacity:0}55%,84.9%{opacity:1}}
+.a-wstar{opacity:0;animation:aWstar 4s ease-out infinite}
+@keyframes aWstar{0%,55%{opacity:0;transform:scale(.2)}62%{opacity:1;transform:scale(1.2)}80%{opacity:1;transform:scale(1)}88%,100%{opacity:0;transform:scale(.6)}}
+.a-teddy{animation:aTeddy 3s ease-in-out infinite}
+@keyframes aTeddy{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+.a-pin{animation:aPin 3s linear infinite}
+@keyframes aPin{to{transform:rotate(360deg)}}
+
+/* Right answers: calm, grounded reactions (no spinning or flipping the whole Maniac, no zoom) */
+.sesspet.cel-hop{animation:cHop .8s ease-out}
+@keyframes cHop{0%,100%{transform:translateY(0)}35%{transform:translateY(-10px)}60%{transform:translateY(0)}78%{transform:translateY(-3px)}}
+.sesspet.cel-squish{animation:cSquish .8s ease-in-out;transform-origin:50% 100%}
+@keyframes cSquish{0%,100%{transform:scale(1,1)}30%{transform:scale(1.08,.9)}60%{transform:scale(.95,1.06)}}
+.sesspet.cel-wiggle{animation:cWiggle .8s ease-in-out;transform-origin:50% 100%}
+@keyframes cWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}75%{transform:rotate(-2deg)}}
+.sesspet.cel-confetti{animation:cHop .7s ease-out}
+.pfx{position:absolute;left:50%;top:18%;width:0;height:0;font-style:normal;pointer-events:none}
+.pfx b{position:absolute;left:-7px;top:-7px;font:700 14px/1 sans-serif;color:var(--c);opacity:0;animation:cFx 1.2s ease-out forwards;animation-delay:var(--d)}
+@keyframes cFx{0%{opacity:0;transform:translate(0,0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:translate(var(--x),-34px) scale(1)}}
+.sesspet.big,.sesspet.onq.big{scale:1}
+@media (prefers-reduced-motion: reduce){.pprop,.pet [class^="a-"]{animation:none !important}.a-open,.a-yawn,.a-eyesshut,.a-wc,.a-z,.a-soap,.a-steam,.a-wstar,.a-lick{opacity:0}.a-d1,.a-d2,.a-d3{opacity:1}}
 
 /* ===== Boss Battle v3 ===== */
 .btimer{height:8px;border-radius:99px;background:var(--raised);overflow:hidden}
