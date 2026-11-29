@@ -213,10 +213,11 @@ const GEO = {
   sticker: { top: 44, eyeY: 72, ex: [48, 72], mouthY: 92, cheekY: 86, neck: 99 },
   puff: { top: 36, eyeY: 68, ex: [48, 72], mouthY: 84, cheekY: 82, neck: 93 },
 };
-// Fitted tops (mock, behind opts.fit): trim the shirt to the body's own shape so nothing pokes out.
+// Fitted tops (on unless opts.fit === false): trim the shirt to the body's own shape so nothing pokes out.
 // Sticker also gets its thick outline drawn back on top, so the clothes look tucked inside the sticker.
 const baseFill = (t) => (t.match(/fill="(#[0-9a-fA-F]{3,6})"/) || [])[1] || "#4b98f7"; // the shirt's main color
 const under = (t) => `<path d="M14 91 Q60 100 106 91 L106 120 L14 120 Z" fill="${baseFill(t)}"/>`; // fills the corners below the neckline
+const FIT_T = { sticker: "translate(60 98) scale(.9 1.08) translate(-60 -98)", jelly: "translate(60 98) scale(1.02 1.1) translate(-60 -98)" };
 const FIT = {
   sticker: (t, id) => `<defs><clipPath id="sc${id}"><path d="M30 62 Q30 46 46 46 L74 46 Q90 46 90 62 L90 92 Q90 108 74 108 L46 108 Q30 108 30 92 Z"/></clipPath></defs><g clip-path="url(#sc${id})" style="transform-box:view-box"><g transform="translate(60 98) scale(.9 1.08) translate(-60 -98)" style="transform-box:view-box">${under(t)}${t}</g></g><path d="M28 62 Q28 44 46 44 L74 44 Q92 44 92 62 L92 92 Q92 110 74 110 L46 110 Q28 110 28 92 Z" fill="none" stroke="${INK}" stroke-width="4"/>`,
   jelly: (t, id) => `<defs><clipPath id="jc${id}"><path d="M60 34 C84 34 94 70 96 96 Q96 110 82 110 L38 110 Q24 110 24 96 C26 70 36 34 60 34 Z"/></clipPath></defs><g clip-path="url(#jc${id})" style="transform-box:view-box"><g transform="translate(60 98) scale(1.02 1.1) translate(-60 -98)" style="transform-box:view-box">${under(t)}${t}</g></g>`,
@@ -536,7 +537,9 @@ export function petSVG(p, opts = {}) {
   const topRaw = wear.top ? topSVG(wear.top, id, tintOf(p, wear.top), sp) : "";
   const top = topRaw && sp === "puff"
     ? `<defs><clipPath id="pc${id}"><circle cx="60" cy="66" r="32"/><circle cx="34" cy="76" r="18"/><circle cx="86" cy="76" r="18"/><circle cx="44" cy="94" r="14"/><circle cx="76" cy="94" r="14"/><circle cx="60" cy="98" r="14"/><rect x="0" y="0" width="120" height="0"/></clipPath></defs><g clip-path="url(#pc${id})" style="transform-box:view-box"><g transform="translate(60 86) scale(1.45 1.4) translate(-60 -86)" style="transform-box:view-box">${topRaw}</g></g>`
-    : topRaw && opts.fit && FIT[sp] ? FIT[sp](topRaw, id, p.skin) : topRaw;
+    : topRaw && opts.fit !== false && FIT[sp] ? FIT[sp](topRaw, id, p.skin) : topRaw;
+  // Warrior armor keeps its arms and shoulder pads: an untrimmed copy sits behind the body, so only they peek out.
+  const armsBehind = wear.top === "armor" && sp !== "puff" && opts.fit !== false ? `<g transform="${FIT_T[sp] || ""}" style="transform-box:view-box">${topRaw}</g>` : "";
   const elderBits = elder ? `<path d="M${g.ex[0] - 13} ${g.eyeY - 12} Q${g.ex[0]} ${g.eyeY - 20} ${g.ex[0] + 11} ${g.eyeY - 10}" fill="none" stroke="#e3e7ee" stroke-width="5" stroke-linecap="round"/><path d="M${g.ex[1] - 11} ${g.eyeY - 10} Q${g.ex[1]} ${g.eyeY - 20} ${g.ex[1] + 13} ${g.eyeY - 12}" fill="none" stroke="#e3e7ee" stroke-width="5" stroke-linecap="round"/>${mood === "idle" ? `<path d="M45 ${g.mouthY + 3} Q52 ${g.mouthY - 5} 60 ${g.mouthY + 1} Q68 ${g.mouthY - 5} 75 ${g.mouthY + 3} Q68 ${g.mouthY + 9} 60 ${g.mouthY + 5} Q52 ${g.mouthY + 9} 45 ${g.mouthY + 3} Z" fill="#e3e7ee"/>` : ""}` : "";
   const blank = !!opts.faceless; // the grey stand-in in the shop: no face at all
   const cheeks = blank || mood === "sleep" || sp === "sticker" ? "" : `<ellipse cx="${g.ex[0] - 12}" cy="${g.cheekY}" rx="6" ry="3.5" fill="#ff7eb6" opacity=".45"/><ellipse cx="${g.ex[1] + 12}" cy="${g.cheekY}" rx="6" ry="3.5" fill="#ff7eb6" opacity=".45"/>`;
@@ -549,7 +552,7 @@ export function petSVG(p, opts = {}) {
   const butterflyTop = opts.act === "butterfly" ? `<g class="a-flypath" style="--top:${g.top - 6}px">${act.front}</g>` : "";
   // Jelly's pointy tip pokes through the middle of fuller styles: tuck a hair-colored cap over it first.
   const jellyCap = sp === "jelly" && !hideHair && JELLY_CAP.has(p.hair) ? `<path d="M37 53 C39 40 48 32 60 32 C72 32 81 40 83 53 Q60 45 37 53 Z" fill="${hairColor}"/>` : "";
-  const inner = `${hideHair ? "" : mv(hp.back)}${bodySVG(sp, p.skin)}${jellyCap}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
+  const inner = `${hideHair ? "" : mv(hp.back)}${armsBehind}${bodySVG(sp, p.skin)}${jellyCap}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
     ${glassesId && mood !== "sleep" ? `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>` : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
   const scale = { baby: 0.6, kid: 0.74, teen: 0.88 }[stage] || 1;
   const moveCls = mood === "happy" ? "p-jump" : mood === "yikes" ? "p-shiver" : mood === "sleep" ? "p-breathe" : `p-${sp}${elder ? " p-slow" : ""}`;
