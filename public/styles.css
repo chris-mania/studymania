@@ -1282,27 +1282,36 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 /* a friend's Maniac visiting your lesson, standing next to yours */
 .prompt.haspet.duo{padding-right:170px}
 .prompt.haspet.duo.pet-sm{padding-right:196px}
-.friendpet{position:absolute;bottom:-18px;right:88px;z-index:1;pointer-events:none;transform-origin:50% 100%;animation:fpIn .7s cubic-bezier(.2,.9,.3,1.2) both}
+.friendpet{position:absolute;bottom:-18px;right:88px;z-index:4;pointer-events:none;transform-origin:50% 100%;animation:fpIn .7s cubic-bezier(.2,.9,.3,1.2) both}
 .friendpet.young{right:108px;bottom:-20px}
 .friendpet .pmove{display:block;width:100%;height:100%}.friendpet svg{width:100%;height:100%;display:block;transform:scaleX(-1)}
 .friendpet.leave{animation:fpOut .7s ease-in forwards}
 @keyframes fpIn{from{transform:translateX(-40px);opacity:0}}
 @keyframes fpOut{to{transform:translateX(-40px);opacity:0}}
-.duo-say{position:absolute;left:50%;top:-14px;transform:translateX(-50%);white-space:nowrap;background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:3px 8px;font-size:12px;animation:saypop 6.5s ease-out both}
-@keyframes saypop{0%,8%{opacity:0;transform:translate(-50%,6px) scale(.6)}14%,85%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0}}
+/* The friend's speech bubble grows to the right, over the two Maniacs, never left over the question */
+.duo-say{position:absolute;left:18%;bottom:calc(100% - 6px);width:max-content;max-width:150px;white-space:normal;text-align:left;line-height:1.25;background:var(--surface);border:2px solid var(--line);border-radius:12px 12px 12px 3px;padding:3px 8px;font-size:12px;z-index:3;transform-origin:0 100%;animation:saypop 6.5s ease-out both}
+@keyframes saypop{0%,8%{opacity:0;transform:translateY(6px) scale(.6)}14%,85%{opacity:1;transform:none}100%{opacity:0}}
 .duo-name{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font:700 10px/1 sans-serif;font-style:normal;color:var(--muted);white-space:nowrap}
-.friendpet.duo-hi5 .pmove,.sesspet.duo-hi5 .pmove{animation:dHi5 1.6s ease-in-out infinite}
-.sesspet.duo-hi5 .pmove{animation-name:dHi5b}
-@keyframes dHi5{0%,60%,100%{transform:translateX(0) rotate(0)}30%{transform:translateX(6px) rotate(6deg)}}
-@keyframes dHi5b{0%,60%,100%{transform:translateX(0) rotate(0)}30%{transform:translateX(-6px) rotate(-6deg)}}
-.friendpet.duo-hug .pmove{animation:dLeanR 3s ease-in-out infinite}.sesspet.duo-hug .pmove{animation:dLeanL 3s ease-in-out infinite}
+/* How the two Maniacs move together (whole body only, so it fits any Maniac at any age) */
+.friendpet.m-lean .pmove{animation:dLeanR 3s ease-in-out infinite}.sesspet.m-lean .pmove{animation:dLeanL 3s ease-in-out infinite}
 @keyframes dLeanR{0%,100%{transform:rotate(0)}40%,70%{transform:translateX(5px) rotate(7deg)}}
 @keyframes dLeanL{0%,100%{transform:rotate(0)}40%,70%{transform:translateX(-5px) rotate(-7deg)}}
-.friendpet.duo-dance .pmove{animation:dDance 1.4s ease-in-out infinite}.sesspet.duo-dance .pmove{animation:dDance 1.4s ease-in-out -.7s infinite}
+.friendpet.m-dance .pmove{animation:dDance 1.4s ease-in-out infinite}.sesspet.m-dance .pmove{animation:dDance 1.4s ease-in-out -.7s infinite}
 @keyframes dDance{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-5px) rotate(4deg)}}
-.friendpet.duo-cheer .pmove,.sesspet.duo-cheer .pmove{animation:dCheer 1.8s ease-in-out infinite}
+.friendpet.m-hop .pmove,.sesspet.m-hop .pmove{animation:dCheer 1.8s ease-in-out infinite}
 @keyframes dCheer{0%,50%,100%{transform:translateY(0)}25%{transform:translateY(-7px)}}
-.friendpet.duo-snack .pmove,.friendpet.duo-cozy .pmove,.sesspet.duo-cozy .pmove{animation:iFloat 5s ease-in-out infinite}
+.friendpet.m-sway .pmove,.sesspet.m-sway .pmove{animation:dSway 4s ease-in-out infinite}
+@keyframes dSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.friendpet.m-float .pmove,.sesspet.m-float .pmove{animation:iFloat 5s ease-in-out infinite}
+.friendpet .pmove,.sesspet.duo-me .pmove{transform-origin:50% 100%}
+/* How the friend arrives */
+.friendpet.e-hop{animation:fpHop .9s ease-out both}
+@keyframes fpHop{0%{transform:translate(-44px,0);opacity:0}30%{transform:translate(-28px,-16px);opacity:1}55%{transform:translate(-14px,0)}75%{transform:translate(-6px,-8px)}100%{transform:none}}
+.friendpet.e-peek{animation:fpPeek .9s cubic-bezier(.2,.9,.3,1.3) both}
+@keyframes fpPeek{from{transform:translateY(34px) scale(.85);opacity:0}}
+.friendpet.e-drop{animation:fpDrop .8s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes fpDrop{from{transform:translateY(-60px);opacity:0}}
+.friendpet.leave{animation:fpOut .7s ease-in forwards !important}
 @media (prefers-reduced-motion: reduce){.sban,.mailcard,.mail-pet,.friendpet,.friendpet *,.duo-say{animation:none !important}}
 @media (max-width:380px){.sban .btn.sm{padding:6px 8px;font-size:12px}}
 .btn.danger{background:var(--bad-deep);color:#fff}
