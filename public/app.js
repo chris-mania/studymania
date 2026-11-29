@@ -2,7 +2,7 @@
 import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
-import { MSGS, msgText, msgNeedsPet, DUEL, duelPoints } from "./social.mjs";
+import { MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
 import { tintAuto, DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
@@ -1209,8 +1209,23 @@ function friendSheet(f) {
 function msgSheet(f) {
   const petName = f.pet_name || null; // only friends see each other's Maniac names
   const list = MSGS.map((t, i) => [i, t]).filter(([i]) => petName || !msgNeedsPet(i));
-  const el = sheet(`<h2>💌 Message @${esc(f.username)}</h2><p class="muted small">Your Maniac brings it to their Home screen.</p><div class="msglist">${list.map(([i]) => `<button type="button" class="msgopt" data-m="${i}">${esc(msgText(i, petName))}</button>`).join("")}</div><button class="btn ghost block" id="ms-x">Cancel</button>`, { wide: true });
+  const el = sheet(`<h2>💌 Message @${esc(f.username)}</h2><p class="muted small">Your Maniac brings it to their Home screen.</p>
+    <div class="ownmsg"><input id="om-in" maxlength="${MSG_MAX}" placeholder="Write your own (up to ${MSG_WORDS} words)" autocomplete="off"><button class="btn sm primary" id="om-go" disabled>Send</button></div>
+    <span class="muted small" id="om-hint">Keep it kind. Bad words get blocked.</span><span class="muted small" style="margin-top:4px">Or pick one:</span><div class="msglist">${list.map(([i]) => `<button type="button" class="msgopt" data-m="${i}">${esc(msgText(i, petName))}</button>`).join("")}</div><button class="btn ghost block" id="ms-x">Cancel</button>`, { wide: true });
   el.querySelector("#ms-x").onclick = () => el.remove();
+  const inp = el.querySelector("#om-in"), go = el.querySelector("#om-go"), hint = el.querySelector("#om-hint");
+  inp.oninput = () => {
+    const v = inp.value.trim(), words = v ? v.split(/\s+/).length : 0, bad = v.length >= 2 ? checkMessage(v) : null;
+    go.disabled = !v || v.length < 2 || !!bad;
+    hint.textContent = bad || (v ? `${words}/${MSG_WORDS} words · ${v.length}/${MSG_MAX}` : "Keep it kind. Bad words get blocked.");
+    hint.classList.toggle("err", !!bad);
+  };
+  const sendOwn = async () => {
+    if (go.disabled) return; go.disabled = true;
+    try { await api("/friends/message", { method: "POST", body: { to: f.id, text: inp.value.trim() } }); el.remove(); toast(`💌 Sent to @${f.username}!`); buzz(10); }
+    catch (e) { go.disabled = false; hint.textContent = e.message; hint.classList.add("err"); }
+  };
+  go.onclick = sendOwn; inp.onkeydown = (e) => { if (e.key === "Enter") sendOwn(); };
   el.querySelectorAll("[data-m]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try { await api("/friends/message", { method: "POST", body: { to: f.id, msg: +b.dataset.m } }); el.remove(); toast(`💌 Sent to @${f.username}!`); buzz(10); }

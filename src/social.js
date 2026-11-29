@@ -3,7 +3,7 @@
 // and a friendship only starts when the other person accepts.
 import { sendPush } from "./webpush.js";
 import { item, owns, inSeason, stageOf } from "../public/pet.mjs";
-import { MSGS, msgText, FRIEND_MAX, FRIEND_SHARE, MSG_PER_DAY, DUEL } from "../public/social.mjs";
+import { MSGS, msgText, checkMessage, FRIEND_MAX, FRIEND_SHARE, MSG_PER_DAY, DUEL } from "../public/social.mjs";
 
 const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
@@ -78,7 +78,7 @@ export async function social(path, method, req, env, user, day, h) {
     const mine = petName(user);
     const msgs = (await env.DB.prepare(
       `SELECT m.*, u.username, u.pet FROM social_msgs m JOIN users u ON u.id = m.from_id WHERE m.to_id = ? AND m.seen = 0 ORDER BY m.created LIMIT 20`).bind(user.id).all()).results
-      .map((m) => ({ id: m.id, kind: m.kind, from: who({ id: m.from_id, username: m.username, pet: m.pet }), text: m.kind === "msg" ? msgText(m.msg, mine) : "", item: m.item, created: m.created }));
+      .map((m) => ({ id: m.id, kind: m.kind, from: who({ id: m.from_id, username: m.username, pet: m.pet }), text: m.kind === "msg" ? (m.text != null ? m.text : msgText(m.msg, mine)) : "", item: m.item, created: m.created }));
     const dv = (d) => {
       const mineSent = d.from_id === user.id, other = names[mineSent ? d.to_id : d.from_id];
       return { id: d.id, sent: mineSent, other: other ? who(other) : { id: null, username: "someone", pet: null }, status: d.status, expires: d.expires,
@@ -149,12 +149,15 @@ export async function social(path, method, req, env, user, day, h) {
   if (path === "/friends/message" && method === "POST") {
     const b = await readBody(req), f = await mustFriend(String(b.to || ""));
     if (!f) return err("You can only message friends.", 403);
-    const i = parseInt(b.msg, 10);
-    if (!(i >= 0 && i < MSGS.length)) return err("Pick a message from the list.");
+    // Either a preset (msg = its number) or your own words (text), checked by the same filter the app uses.
+    const own = b.text != null ? String(b.text).replace(/\s+/g, " ").trim() : null;
+    const i = own == null ? parseInt(b.msg, 10) : null;
+    if (own != null) { const bad = checkMessage(own); if (bad) return err(bad); }
+    else if (!(i >= 0 && i < MSGS.length)) return err("Pick a message from the list.");
     const sent = (await env.DB.prepare("SELECT COUNT(*) AS n FROM social_msgs WHERE from_id = ? AND to_id = ? AND kind = 'msg' AND created > ?").bind(user.id, f.id, now() - 864e5).first()).n;
     if (sent >= MSG_PER_DAY) return err(`That's ${MSG_PER_DAY} messages to @${f.username} today. Send more tomorrow!`);
-    await env.DB.prepare("INSERT INTO social_msgs (id, to_id, from_id, kind, msg, created) VALUES (?, ?, ?, 'msg', ?, ?)").bind(crypto.randomUUID(), f.id, user.id, i, now()).run();
-    await pushUser(env, f.id, { title: `💌 @${user.username}`, body: msgText(i, petName(f)) });
+    await env.DB.prepare("INSERT INTO social_msgs (id, to_id, from_id, kind, msg, text, created) VALUES (?, ?, ?, 'msg', ?, ?, ?)").bind(crypto.randomUUID(), f.id, user.id, i, own, now()).run();
+    await pushUser(env, f.id, { title: `💌 @${user.username}`, body: own ?? msgText(i, petName(f)) });
     return json({ ok: true });
   }
 

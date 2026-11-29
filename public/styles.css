@@ -1306,3 +1306,5 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 @media (prefers-reduced-motion: reduce){.sban,.mailcard,.mail-pet,.friendpet,.friendpet *,.duo-say{animation:none !important}}
 @media (max-width:380px){.sban .btn.sm{padding:6px 8px;font-size:12px}}
 .btn.danger{background:var(--bad-deep);color:#fff}
+.ownmsg{display:flex;gap:8px;margin-top:4px}.ownmsg input{flex:1;min-width:0}
+#om-hint.err{color:var(--bad)}
