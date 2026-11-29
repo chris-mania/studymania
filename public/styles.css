@@ -153,7 +153,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
 .feedback.no{background:color-mix(in srgb,var(--bad) 16%,var(--bg))}
 .feedback h3{font-size:22px}
 .feedback.ok h3{color:var(--good)} .feedback.no h3{color:var(--bad)}
-.footbtn{margin-top:auto;padding-top:10px;padding-bottom:calc(4px + env(safe-area-inset-bottom))} /* after the content, never floating over it */
+/* Test me / Continue: pinned to the bottom while you scroll, on a solid bar so text never shows through it.
+   It takes up its own space at the end, so the last lines of the card can always scroll up above it. */
+.footbtn{position:sticky;bottom:0;z-index:5;margin-top:auto;padding:10px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+.footbtn::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:18px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 @keyframes up{from{transform:translateY(30px);opacity:0}}
 
 /* celebration */
@@ -780,11 +783,11 @@ details summary{list-style:revert}
 .sesspet.big{transform:none;scale:1.2}
 .sesspet.onq.big{transform:none;scale:1.2}
 /* new-word card: big and happy in the open space next to the word */
-.termhead.haspet{position:relative;padding-right:100px}
-.termhead.haspet.pet-sm{min-height:92px}
-.termhead.haspet.pet-lg{min-height:100px}
-.sesspet.oncard{position:absolute;right:0;bottom:-14px;width:104px;height:104px;margin:0;pointer-events:none;transform-origin:50% 100%}
-.sesspet.oncard.young{width:132px;height:132px;right:-8px;bottom:-22px}
+.termhead.haspet{position:relative;padding-right:86px}
+.termhead.haspet.pet-sm{min-height:0}
+.termhead.haspet.pet-lg{min-height:0}
+.sesspet.oncard{position:absolute;right:0;bottom:-10px;width:78px;height:78px;margin:0;pointer-events:none;transform-origin:50% 100%}
+.sesspet.oncard.young{width:90px;height:90px;right:-4px;bottom:-14px}
 .sesspet .pmove{display:block;width:100%;height:100%;transform-origin:50% 100%;font-style:normal}
 .sesspet .pmove svg{width:100%;height:100%;display:block}
 /* idle moves (a different one each question) */

@@ -802,7 +802,7 @@ async function petGrowDay() {
 // It never covers the question and never makes you wait.
 // On a question it stands on top of the first answer (the question gets room so it's never covered);
 // on other screens it sits small in the top bar.
-const petSize = (s) => (s && (s.classList.contains("onq") || s.classList.contains("oncard")) ? (s.classList.contains("young") ? 132 : 104) : 44);
+const petSize = (s) => (!s ? 44 : s.classList.contains("oncard") ? (s.classList.contains("young") ? 90 : 78) : s.classList.contains("onq") ? (s.classList.contains("young") ? 132 : 104) : 44);
 // Each new question gets a different little idle move, so the Maniac feels alive (works for every look).
 // Calm, slow moves so the Maniac feels alive without pulling your eyes off the question.
 const IDLES = ["float", "sway", "admire", "eat", "toy", "dance", "look", "sip", "bubble", "read", "music", "hearts", "yawn", "wave", "stars", "balloon", "butterfly",
