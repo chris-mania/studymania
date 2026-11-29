@@ -938,7 +938,7 @@ function itemSheet(it, redraw) {
   const st = itemState(it), p = myPet(), pts = ME.user.points || 0;
   const big = it.slot === "freeze" ? `<div class="bigicon">❄️</div>` : previewPet(it, 150, true);
   const el = sheet(`<div class="center">${big}</div><h2 style="text-align:center;margin:4px 0 0">${esc(it.name)}</h2>
-    <p class="muted small" style="text-align:center">${it.slot === "freeze" ? `Saves your streak if you miss a day. You have ${ME.user.freezes || 0} of ${FREEZE_MAX}.` : it.rank != null ? `Free once you reach ${esc(TIERS[it.rank][0])} rank.` : it.elder ? "Unlocks when your Maniac becomes a wise elder (180 study days)." : it.season ? "Holiday item: only in the shop this month. Keep it forever." : !p ? "Claim your egg first to dress it up." : ""}</p>
+    <p class="muted small" style="text-align:center">${it.slot === "freeze" ? `Saves your streak if you miss a day. You have ${ME.user.freezes || 0} of ${FREEZE_MAX}.` : it.rank != null ? `Free once you reach ${esc(TIERS[it.rank][0])} rank.` : it.elder ? "Unlocks when your Maniac becomes a wise elder (180 study days)." : it.season ? "Holiday item: only in the shop for the holiday. Keep it forever." : !p ? "Claim your egg first to dress it up." : ""}</p>
     <div class="stack" style="gap:8px">${
       st === "buy" ? (!p && it.slot !== "freeze" ? `<button class="btn primary block" id="is-claim">Claim your free egg</button>`
         : `<button class="btn primary block" id="is-buy" ${pts < it.price ? "disabled" : ""}>Buy for 🪙 ${fmt(it.price)}</button>${pts < it.price ? `<p class="small muted" style="text-align:center">You have 🪙 ${fmt(pts)}. ${fmt(it.price - pts)} more to go: points come from every lesson, review and game.</p>` : ""}`)
@@ -973,7 +973,7 @@ route(/^\/shop$/, () => {
         : `<section class="card eggcard"><div class="ec-egg">${petSVG({ ...SAMPLE_PET, days: 0 }, { stage: "egg", size: 70 })}</div><div class="grow stack" style="gap:6px"><b>Claim your free Maniac egg first</b><span class="muted small">Comes with 🪙 1,000 points to spend here.</span><div><button class="btn primary sm" id="egg-claim">Claim it</button></div></div></section>`}
       <p class="muted small">Points come from every lesson, review, practice exam and game (same as the XP you earn). Spending points never lowers your rank.</p>
       ${section("❄️ Streak freeze", visible.filter((it) => it.slot === "freeze"), `Saves your streak if you miss a day. Hold up to ${FREEZE_MAX}.`)}
-      ${section(new Date(T + "T12:00").getMonth() === 10 ? "🦃 Thanksgiving" : "🎄 Holiday", holiday, "Only in the shop this month. Yours to keep forever.")}
+      ${section(holiday.some((it) => ["turkey", "pilgrim"].includes(it.id)) ? "🦃 Thanksgiving" : "🎄 Christmas", holiday, "Only in the shop for the holiday. Yours to keep forever.")}
       ${(() => {
         // Rank jackets stay a mystery: only the ones you've earned show, plus one "???" for the next.
         const hatched = p && stageOf(p.days).id !== "egg", tierNow = rankOf(ME.user.xp || 0).tier;
