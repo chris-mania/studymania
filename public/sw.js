@@ -1,6 +1,6 @@
 // Study Mania service worker: offline app shell + daily reminder notifications.
-const CACHE = "sm-v101";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/prompt.js", "/shared.mjs", "/local.mjs", "/pet.mjs", "/boss.mjs", "/manifest.webmanifest", "/icons/sm-icon-192.png?v=3", "/logo-light.png", "/logo-dark.png"];
+const CACHE = "sm-v102";
+const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/prompt.js", "/shared.mjs", "/local.mjs", "/pet.mjs", "/boss.mjs", "/social.mjs", "/manifest.webmanifest", "/icons/sm-icon-192.png?v=3", "/logo-light.png", "/logo-dark.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -31,16 +31,17 @@ self.addEventListener("push", (e) => {
       try { const r = await fetch("/api/nudge", { credentials: "same-origin" }); if (r.ok) msg = await r.json(); } catch {}
     }
     await self.registration.showNotification(msg.title, {
-      body: msg.body, icon: "/icons/sm-icon-192.png", badge: "/icons/badge-96.png", tag: "daily", renotify: true,
+      body: msg.body, icon: "/icons/sm-icon-192.png", badge: "/icons/badge-96.png", tag: msg.tag || "daily", renotify: true, data: { url: msg.url || "/#/" },
     });
   })());
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  const go = (e.notification.data && e.notification.data.url) || "/#/";
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const w of wins) { if ("focus" in w) { w.navigate("/#/"); return w.focus(); } }
-    return self.clients.openWindow("/#/");
+    for (const w of wins) { if ("focus" in w) { w.navigate(go); return w.focus(); } }
+    return self.clients.openWindow(go);
   })());
 });

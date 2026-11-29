@@ -1,6 +1,7 @@
 // Study Mania API (Cloudflare Worker + D1)
 import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
+import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
 import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed } from "../public/shared.mjs";
 
@@ -565,6 +566,7 @@ async function api(req, env, url) {
     stmts.push(env.DB.prepare(`INSERT INTO days (user_id, day, xp, rounds, lessons, reviews) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET
         xp = xp + excluded.xp, rounds = rounds + excluded.rounds, lessons = lessons + excluded.lessons, reviews = reviews + excluded.reviews`)
       .bind(user.id, day, xp, counts ? 1 : 0, isLesson ? 1 : 0, isReview ? 1 : 0));
+    if (xp > 0) stmts.push(...(await shareCoins(env, user, xp, day))); // friends get a 5% bonus (you keep all of yours)
     if (lights) stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ?, streak = ?, freezes = ?, best_streak = MAX(best_streak, ?), last_study_day = ? WHERE id = ?").bind(xp, xp, streak, freezes, streak, day, user.id));
     else stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ? WHERE id = ?").bind(xp, xp, user.id));
     await runBatch(env, stmts);
@@ -654,10 +656,13 @@ async function api(req, env, url) {
   if (path === "/account" && method === "DELETE") {
     await env.DB.batch(["progress", "cards", "questions", "exams", "courses", "days", "push_subs", "sessions"]
       .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
+      .concat(SOCIAL_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
       .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": cookieFor("", url, 0) });
   }
 
+  const s = await social(path, method, req, env, user, day, { json, err, readBody, parsePet, petLook });
+  if (s) return s;
   return err("Not found.", 404);
 }
 

@@ -1,6 +1,6 @@
 // Sets up / upgrades the database automatically the first time the app runs,
 // so nobody has to run database commands by hand. Safe to run again and again.
-const VERSION = 15;
+const VERSION = 16;
 const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS users (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL UNIQUE,\n  username TEXT,                         \n  name TEXT,\n  pass_hash TEXT NOT NULL,\n  salt TEXT NOT NULL,\n  tz TEXT DEFAULT 'America/New_York',\n  remind_hour INTEGER DEFAULT 18,\n  daily_goal INTEGER DEFAULT 2,          \n  xp INTEGER DEFAULT 0,\n  streak INTEGER DEFAULT 0,\n  best_streak INTEGER DEFAULT 0,\n  last_study_day TEXT,                   \n  freezes INTEGER DEFAULT 0,             \n  lb_hidden INTEGER DEFAULT 0,           \n  last_nudge_day TEXT,\n  nudges_today INTEGER DEFAULT 0,                   \n  \n  sec_q1 TEXT, sec_a1 TEXT, sec_q2 TEXT, sec_a2 TEXT, sec_salt TEXT,\n  recover_fails INTEGER DEFAULT 0,\n  recover_lock_until INTEGER DEFAULT 0,\n  \n  reset_hash TEXT, reset_expires INTEGER DEFAULT 0,\n  created_at TEXT DEFAULT (datetime('now'))\n)",
  "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)",
@@ -20,7 +20,16 @@ const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS days (\n  user_id TEXT NOT NULL,\n  day TEXT NOT NULL,\n  xp INTEGER DEFAULT 0,\n  rounds INTEGER DEFAULT 0,\n  PRIMARY KEY (user_id, day)\n)",
  "CREATE INDEX IF NOT EXISTS idx_days_day ON days(day)",
  "CREATE TABLE IF NOT EXISTS push_subs (\n  endpoint TEXT PRIMARY KEY,\n  user_id TEXT NOT NULL,\n  p256dh TEXT,\n  auth TEXT,\n  created_at TEXT DEFAULT (datetime('now'))\n)",
- "CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id)"
+ "CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id)",
+ "CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, requester TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (a, b))",
+ "CREATE INDEX IF NOT EXISTS idx_friends_b ON friends(b)",
+ "CREATE TABLE IF NOT EXISTS social_msgs (id TEXT PRIMARY KEY, to_id TEXT NOT NULL, from_id TEXT NOT NULL, kind TEXT NOT NULL, msg INTEGER, item TEXT, created INTEGER NOT NULL, seen INTEGER DEFAULT 0)",
+ "CREATE INDEX IF NOT EXISTS idx_smsgs_to ON social_msgs(to_id, seen)",
+ "CREATE TABLE IF NOT EXISTS duels (id TEXT PRIMARY KEY, from_id TEXT NOT NULL, to_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, from_score INTEGER, from_right INTEGER, to_score INTEGER, to_right INTEGER, winner TEXT, from_seen INTEGER DEFAULT 0, to_seen INTEGER DEFAULT 0)",
+ "CREATE INDEX IF NOT EXISTS idx_duels_from ON duels(from_id, status)",
+ "CREATE INDEX IF NOT EXISTS idx_duels_to ON duels(to_id, status)",
+ "CREATE TABLE IF NOT EXISTS friend_coins (to_id TEXT NOT NULL, from_id TEXT NOT NULL, day TEXT NOT NULL, coins INTEGER DEFAULT 0, PRIMARY KEY (to_id, from_id, day))",
+ "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_fcode ON users(friend_code)"
 ];
 // Columns added after the first release. Each one is skipped if it already exists.
 const UPGRADES = [
@@ -51,6 +60,7 @@ const UPGRADES = [
  "ALTER TABLE courses ADD COLUMN archived INTEGER DEFAULT 0",
  "ALTER TABLE users ADD COLUMN is_mod INTEGER DEFAULT 0",
  "ALTER TABLE courses ADD COLUMN drill_day TEXT",
+ "ALTER TABLE users ADD COLUMN friend_code TEXT",
  // The app owner's account is the moderator. Set once by account (not by name), so renaming
  // or someone later taking that username never hands out moderator powers.
  "UPDATE users SET is_mod = 1 WHERE username = 'chrism10' AND NOT EXISTS (SELECT 1 FROM users WHERE is_mod = 1)"

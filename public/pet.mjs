@@ -57,8 +57,12 @@ export const ITEMS = [
   ...["Wood", "Bronze", "Silver", "Gold", "Platinum", "Emerald", "Sapphire", "Amethyst", "Diamond", "Ruby", "Obsidian", "Champion", "Study Maniac"]
     .map((n, t) => ["j-" + t, "top", n + " jacket", 0, { rank: t }]),
   // holidays
-  ["turkey", "top", "Turkey sweater", 800, { season: [11, 11] }], ["pilgrim", "hat", "Pilgrim hat", 800, { season: [11, 11] }],
-  ["ugly", "top", "Ugly holiday sweater", 800, { season: [12, 12] }], ["santa", "hat", "Santa hat", 800, { season: [12, 12] }], ["antlers", "hat", "Reindeer antlers", 600, { season: [12, 12] }],
+  // season: [first day, last day] as "MM-DD" (the shop shows it only then; once bought, it's yours for good)
+  ["turkey", "top", "Turkey sweater", 800, { season: ["11-01", "11-27"] }], ["pilgrim", "hat", "Pilgrim hat", 800, { season: ["11-01", "11-27"] }],
+  ["ugly", "top", "Ugly holiday sweater", 800, { season: ["11-28", "12-31"] }], ["santa", "hat", "Santa hat", 800, { season: ["11-28", "12-31"] }], ["antlers", "hat", "Reindeer antlers", 600, { season: ["11-28", "12-31"] }],
+  ["santasuit", "top", "Santa suit", 800, { season: ["11-28", "12-31"] }], ["gingerpj", "top", "Gingerbread PJs", 800, { season: ["11-28", "12-31"] }],
+  ["elfhat", "hat", "Elf hat", 700, { season: ["11-28", "12-31"] }], ["rednose", "glasses", "Reindeer nose", 500, { season: ["11-28", "12-31"] }],
+  ["candycane", "glasses", "Candy cane specs", 500, { season: ["11-28", "12-31"] }],
   // glasses
   ["round", "glasses", "Round glasses", 400], ["square", "glasses", "Square frames", 400], ["shades", "glasses", "Sunglasses", 600], ["hearts", "glasses", "Heart glasses", 600],
   ["aviators", "glasses", "Aviators", 1000], ["goggles", "glasses", "Ski goggles", 800], ["monocle", "glasses", "Monocle", 1500], ["stars", "glasses", "Star glasses", 5000],
@@ -70,7 +74,7 @@ export const ITEMS = [
   ["freeze", "freeze", "Streak freeze", 750],
 ].map(([id, slot, name, price, extra]) => ({ id, slot, name, price: price > 0 && SLOT_PRICE[slot] ? SLOT_PRICE[slot] : price, ...(extra || {}) }));
 export const item = (id) => ITEMS.find((x) => x.id === id) || null;
-export const inSeason = (it, day) => { if (!it.season) return true; const m = +String(day).slice(5, 7); return m >= it.season[0] && m <= it.season[1]; };
+export const inSeason = (it, day) => { if (!it.season) return true; const md = String(day).slice(5, 10); return md >= it.season[0] && md <= it.season[1]; };
 export const FREEZE_MAX = 2;
 export const STARTER_POINTS = 1000;
 
@@ -435,6 +439,8 @@ function topSVG(id, gid, tint, sp) {
         <path d="M19 87 Q23 78 35 82 L38 91 Q27 95 19 87 Z M101 87 Q97 78 85 82 L82 91 Q93 95 101 87 Z" fill="${sp2}" ${ln}/><path d="M24 85 Q28 81 34 83 M96 85 Q92 81 86 83" fill="none" stroke="${spHi}" stroke-width="1.4" stroke-linecap="round"/>`); }
     case "flannel": return S("#c0392b") + `<path d="M38 92 L38 106 M50 94 L50 110 M70 94 L70 110 M82 92 L82 106 M28 98 Q60 106 92 98 M34 105 Q60 112 86 105" fill="none" stroke="#7a1f16" stroke-width="2.5"/>`;
     case "turkey": return S("#a0522d") + `<g transform="translate(60 102)"><path d="M-9 0 Q-12 -10 -4 -10 M9 0 Q12 -10 4 -10 M0 -2 Q0 -14 0 -12" stroke="#e2543e" stroke-width="4" stroke-linecap="round" fill="none"/><circle r="5" fill="#6b3a1f"/><circle cx="1.5" cy="-1" r="1" fill="#fff"/></g>`;
+    case "santasuit": return S("#d8432f") + `<path d="M27 90 Q60 99 93 90" fill="none" stroke="#f4f6fa" stroke-width="5" stroke-linecap="round"/><path d="M60 95 L60 110" stroke="#f4f6fa" stroke-width="4"/><rect x="26" y="101" width="68" height="5" fill="#23252e"/><rect x="55" y="99.5" width="10" height="8" rx="1" fill="none" stroke="#f2c94c" stroke-width="2"/><circle cx="60" cy="96" r="1.3" fill="#23252e"/>`;
+    case "gingerpj": return S("#2bb673") + `<path d="M30 100 Q60 107 90 100" fill="none" stroke="#f4f6fa" stroke-width="2" stroke-dasharray="3 3"/><g transform="translate(60 99)"><circle cy="-4" r="3.2" fill="#b07a4a"/><path d="M-3 -1 L3 -1 L5 3 L2 3 L2 7 L-2 7 L-2 3 L-5 3 Z" fill="#b07a4a"/><circle cx="-1" cy="-4.5" r=".7" fill="#fff"/><circle cx="1" cy="-4.5" r=".7" fill="#fff"/><circle cy="2" r=".7" fill="#d8432f"/></g><circle cx="40" cy="96" r="1.6" fill="#f4f6fa"/><circle cx="80" cy="96" r="1.6" fill="#f4f6fa"/><circle cx="46" cy="105" r="1.4" fill="#f4f6fa"/><circle cx="74" cy="105" r="1.4" fill="#f4f6fa"/>`;
     case "ugly": return S("#2e8b57") + `<path d="M27 92 L35 98 L43 92 L51 98 L59 92 L67 98 L75 92 L83 98 L93 92" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="40" cy="104" r="2.5" fill="#e2543e"/><circle cx="60" cy="106" r="2.5" fill="#f2c94c"/><circle cx="80" cy="104" r="2.5" fill="#e2543e"/>`;
     default: return "";
   }
@@ -450,6 +456,8 @@ function glassesSVG(id) { // drawn for eyes at (47,64) and (73,64)
     case "aviators": return `<path d="M34 56 L57 56 Q58 72 46 74 Q34 72 34 56 Z" fill="#c07a1c" opacity=".85" stroke="#c9a14a" stroke-width="2.5"/><path d="M63 56 L86 56 Q86 72 74 74 Q62 72 63 56 Z" fill="#c07a1c" opacity=".85" stroke="#c9a14a" stroke-width="2.5"/><path d="M57 57 Q60 54 63 57" fill="none" stroke="#c9a14a" stroke-width="2.5"/>` + arms("#c9a14a", 2.5);
     case "goggles": return `<path d="M20 64 L100 64" stroke="#e2543e" stroke-width="7"/><rect x="32" y="54" width="56" height="22" rx="11" fill="#8bd8ff" stroke="${INK}" stroke-width="3"/><path d="M40 60 L54 60" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>`;
     case "monocle": return `<circle cx="73" cy="64" r="12" fill="#fff" opacity=".2" stroke="#c9a14a" stroke-width="3"/><path d="M84 70 Q92 86 86 100" fill="none" stroke="#c9a14a" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+    case "rednose": return `<circle cx="60" cy="74" r="6.5" fill="#e2312f"/><circle cx="57.6" cy="71.6" r="2" fill="#fff" opacity=".75"/><circle cx="60" cy="74" r="9" fill="#ff5a4f" opacity=".18"/>`;
+    case "candycane": return [47, 73].map((x) => `<circle cx="${x}" cy="64" r="11" fill="#fff" opacity=".12"/><circle cx="${x}" cy="64" r="11" fill="none" stroke="#f4f6fa" stroke-width="4"/><circle cx="${x}" cy="64" r="11" fill="none" stroke="#d8432f" stroke-width="4" stroke-dasharray="4.3 4.3"/>`).join("") + `<path d="M58 63 L62 63" stroke="#d8432f" stroke-width="3"/>` + arms("#d8432f");
     case "elder": return `<circle cx="47" cy="65" r="11" fill="none" stroke="#c9a14a" stroke-width="2.5"/><circle cx="73" cy="65" r="11" fill="none" stroke="#c9a14a" stroke-width="2.5"/><path d="M58 64 L62 64" stroke="#c9a14a" stroke-width="2.5"/>` + arms("#c9a14a", 2.5);
     default: return "";
   }
@@ -470,6 +478,7 @@ function hatSVG(id) { // drawn for a head top at y=42
     case "wizard": return `<path d="M34 52 Q50 32 58 0 Q66 12 86 6 Q72 20 86 52 Z" fill="#3d2f7a"/><path d="M14 54 Q60 42 106 54 Q60 64 14 54 Z" fill="#2c2160"/><path d="M62 22 L64 27 L69 27 L65 30 L66 35 L62 32 L58 35 L59 30 L55 27 L60 27 Z" fill="#f2c94c"/>`;
     case "beret": return `<ellipse cx="56" cy="42" rx="34" ry="12" fill="#8d5bd6" transform="rotate(-10 56 42)"/><path d="M56 30 L58 24" stroke="#8d5bd6" stroke-width="4" stroke-linecap="round"/>`;
     case "pilgrim": return `<rect x="40" y="14" width="40" height="32" rx="2" fill="#2b2b33"/><rect x="40" y="32" width="40" height="7" fill="#6b4423"/><rect x="54" y="31" width="12" height="9" fill="none" stroke="#f2c94c" stroke-width="2.5"/><ellipse cx="60" cy="47" rx="32" ry="5" fill="#2b2b33"/>`;
+    case "elfhat": return `<path d="M28 50 Q46 12 94 16 Q78 24 74 46 Z" fill="#2bb673"/><path d="M40 30 Q60 20 84 19" fill="none" stroke="#1f8a5c" stroke-width="2"/><rect x="24" y="44" width="72" height="10" rx="5" fill="#d8432f"/><path d="M30 49 L90 49" stroke="#f2c94c" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="95" cy="17" r="5" fill="#f2c94c"/><circle cx="93.5" cy="15.5" r="1.5" fill="#fff" opacity=".7"/>`;
     case "santa": return `<path d="M24 54 Q30 22 64 22 Q90 24 100 50 Q92 36 80 40 Q86 46 96 54 Z" fill="#e2543e"/><rect x="20" y="48" width="80" height="11" rx="5.5" fill="#fff"/><circle cx="100" cy="52" r="7" fill="#fff"/>`;
     case "antlers": return `<path d="M42 46 L36 22 M36 30 L28 24 M38 36 L30 34 M78 46 L84 22 M84 30 L92 24 M82 36 L90 34" stroke="#8a5a2b" stroke-width="5" stroke-linecap="round" fill="none"/>`;
     default: return "";

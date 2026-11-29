@@ -2,6 +2,7 @@
 import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
+import { MSGS, msgText, msgNeedsPet, DUEL, duelPoints } from "./social.mjs";
 import { tintAuto, DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
@@ -137,7 +138,7 @@ const courseCache = {};
 // Words missed on the last practice exam (per class), kept on this device so a reload doesn't lose them.
 const MISSES = { get: (id) => store.get("sm-exammiss-" + id, []), set: (id, v) => store.set("sm-exammiss-" + id, v), del: (id) => store.del("sm-exammiss-" + id) };
 
-async function loadMe() { ME = await api("/me"); return ME; }
+async function loadMe() { ME = await api("/me"); setTimeout(() => loadSocial(), 0); return ME; }
 async function loadCourse(id) {
   const d = await api(`/courses/${id}`);
   // Same lessons the server plans with (bigger ones while catching up after a missed day).
@@ -593,6 +594,7 @@ route(/^\/$/, () => {
       <div class="lb-faces" id="lb-faces"></div>
       <div class="lb-side"><b id="lb-xp"></b><span id="lb-reset">${(() => { const n = (8 - new Date(todayStr() + "T12:00").getDay()) % 7 || 7; return `resets in ${plural(n, "day")}`; })()}</span></div>
     </a>
+    <div id="soc-home" class="stack" style="gap:10px"></div>
     <section class="card hero2">
       <div class="h2-top">
         <div class="streak-ring mini ${frac >= 1 ? "done" : ""}" role="img" aria-label="${user.streak}-day streak. ${did} of ${goal} ${G.unit}s today.">
@@ -658,7 +660,7 @@ route(/^\/$/, () => {
   // First time seeing ranks: show the rank your XP already earned.
   if (store.get("sm-rank-seen", null) === null) { if ((user.xp || 0) > 0) queueOverlay(() => sleepMs(500).then(() => rankOverlay(rankOf(user.xp), { first: true }))); else store.set("sm-rank-seen", 0); }
   if ($("skip-rev")) $("skip-rev").onclick = () => { skipReview(nx.c.id); toast("Review skipped for today. Those words come back tomorrow."); render(); };
-  loadLeaderPreview();
+  loadLeaderPreview(); homeSocial();
 });
 
 async function loadLeaderPreview() {
@@ -830,10 +832,12 @@ new MutationObserver(() => {
   const s = document.createElement("span");
   s.className = "sesspet" + (opts ? " onq" : card ? " oncard" : "") + ((opts || card) && young ? " young" : ""); s.setAttribute("aria-hidden", "true");
   s.dataset.idle = st === "egg" ? "float" : card ? "think" : opts ? pickIdle() : "float"; // reading a new word: thinking along with you
+  const cam = opts && st !== "egg" ? cameoPick(opts) : null; // a friend's Maniac drops by (about once a lesson)
+  if (cam) s.dataset.idle = cam.duo.mine;
   const live = REACT && Date.now() < REACT.until; // a reaction still playing when the screen redraws
   petFill(s, p, live ? REACT.mood : "idle");
   s.classList.toggle("big", !!(live && REACT.big));
-  if (opts) { opts.classList.add("haspet", young ? "pet-sm" : "pet-lg"); opts.prepend(s); }
+  if (opts) { opts.classList.add("haspet", young ? "pet-sm" : "pet-lg"); opts.prepend(s); if (cam) friendCameo(opts, s, young, cam); }
   else if (card) { card.classList.add("haspet", young ? "pet-sm" : "pet-lg"); card.prepend(s); }
   else top.appendChild(s);
 }).observe(app, { childList: true, subtree: true });
@@ -1067,11 +1071,300 @@ async function modUsers() {
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
+// ===================== Friends: requests, messages, gifts, duels, coin bonus =====================
+// Nothing happens between two people until the other one accepts. Messages are presets only (no typing).
+let SOC = null, socP = null;
+const SOC_X = "sm-soc-x"; // banners closed with ×: hidden until the app is opened again
+const socHidden = () => { try { return new Set(JSON.parse(sessionStorage.getItem(SOC_X) || "[]")); } catch { return new Set(); } };
+const socHide = (k) => { try { const s = socHidden(); s.add(k); sessionStorage.setItem(SOC_X, JSON.stringify([...s])); } catch {} };
+function loadSocial() {
+  if (GUEST || !ME?.user) return Promise.resolve(null);
+  return (socP ||= api("/social").then((r) => { SOC = r; drawBanners(); return r; }).catch(() => SOC).finally(() => { socP = null; }));
+}
+const inPlay = () => /^#\/(s|exam|game|duel|cram|study)\//.test(location.hash) || location.hash === "#/add";
+const timeLeft = (ms) => { const h = Math.max(0, Math.round((ms - Date.now()) / 36e5)); return h >= 24 ? `${plural(Math.ceil(h / 24), "day")} left` : `${plural(Math.max(1, h), "hour")} left`; };
+const petOrWave = (pet, size) => (pet ? petSVG(pet, { size, anim: false }) : `<span style="font-size:${Math.round(size * 0.6)}px">👋</span>`);
+function confirmSheet(title, body, yes, { danger } = {}) {
+  return new Promise((res) => {
+    const el = sheet(`<h2>${title}</h2><p class="muted">${body}</p><button class="btn ${danger ? "danger" : "primary"} block" id="cf-y">${yes}</button><button class="btn ghost block" id="cf-n">Cancel</button>`, { onClose: () => res(false) });
+    el.querySelector("#cf-y").onclick = () => { el.remove(); res(true); };
+    el.querySelector("#cf-n").onclick = () => { el.remove(); res(false); };
+  });
+}
+async function respondFriend(u, accept) {
+  const ok = accept
+    ? await confirmSheet(`Add @${esc(u.username)} as a friend?`, "You'll be able to send each other messages, gifts and duels. When one of you studies, the other gets a 5% coin bonus.", "Yes, add friend")
+    : await confirmSheet(`Decline @${esc(u.username)}?`, "They won't be told. They can send another request later.", "Decline", { danger: true });
+  if (!ok) return;
+  try { await api("/friends/respond", { method: "POST", body: { id: u.id, accept } }); toast(accept ? `🤝 You and @${u.username} are friends!` : "Declined."); if (accept) { chime("good"); buzz([10, 40, 10]); } }
+  catch (e) { toast(e.message); }
+  await loadSocial(); if (location.hash === "#/friends" || location.hash === "#/" || location.hash === "") render();
+}
+async function declineDuel(d) {
+  if (!(await confirmSheet(`Decline @${esc(d.other.username)}'s duel?`, "You can always send them one back later.", "Decline", { danger: true }))) return;
+  try { await api("/duel/decline", { method: "POST", body: { id: d.id } }); } catch (e) { toast(e.message); }
+  await loadSocial();
+}
+// Friend requests and duels wait at the top of the screen until you answer (× hides one until you open the app again).
+function drawBanners() {
+  let box = $("sbanners");
+  if (!box) { box = document.createElement("div"); box.id = "sbanners"; document.body.appendChild(box); }
+  if (!SOC || GUEST || inPlay()) { box.innerHTML = ""; return; }
+  const hid = socHidden();
+  const items = [
+    ...SOC.incoming.map((u) => ({ k: "f" + u.id, pet: u.pet, html: `<b>@${esc(u.username)}</b> wants to be your friend`, yes: "Accept", no: "Decline", act: (y) => respondFriend(u, y) })),
+    ...SOC.duels.incoming.map((d) => ({ k: "d" + d.id, pet: d.other.pet, html: `⚔️ <b>@${esc(d.other.username)}</b> sent you a duel <span class="muted">· ${timeLeft(d.expires)}</span>`, yes: "Play", no: "Decline", act: (y) => (y ? go(`/duel/play/${d.id}`) : declineDuel(d)) })),
+  ].filter((b) => !hid.has(b.k)).slice(0, 3);
+  box.innerHTML = items.map((b, i) => `<div class="sban" role="alert"><span class="sban-pet">${petOrWave(b.pet, 40)}</span>
+    <div class="sban-txt">${b.html}</div><button class="sban-x" data-x="${i}" aria-label="Hide for now">×</button>
+    <div class="sban-act">${i === 0 && !SOC.has_push ? `<a class="small" href="#/settings">🔔 Get notified</a>` : "<span></span>"}<button class="btn sm ghost" data-n="${i}">${b.no}</button><button class="btn sm primary" data-y="${i}">${b.yes}</button></div></div>`).join("");
+  box.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => items[+b.dataset.y].act(true)));
+  box.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => items[+b.dataset.n].act(false)));
+  box.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { socHide(items[+b.dataset.x].k); drawBanners(); }));
+}
+window.addEventListener("hashchange", () => setTimeout(drawBanners, 0));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadSocial(); });
+setInterval(() => { if (document.visibilityState === "visible" && !inPlay()) loadSocial(); }, 90000);
+
+// Home: messages and gifts arrive with the friend's Maniac and a speech bubble; duel results; today's friend coins.
+async function homeSocial() {
+  const box = $("soc-home"); if (!box || GUEST) return;
+  const r = await loadSocial(); if (!r || !$("soc-home")) return;
+  const m = r.messages[0], res = r.duels.results[0];
+  const fr = `<a class="frow" href="#/friends"><span>👥 Friends${r.friends.length ? ` · ${r.friends.length}` : ""}</span>${r.coins_today ? `<span class="pill gold">🪙 +${fmt(r.coins_today)} from friends today</span>` : r.friends.length ? "" : `<span class="muted small">Add friends to duel and send gifts</span>`}${r.incoming.length ? `<span class="pill acc">${r.incoming.length} new</span>` : ""}<span aria-hidden="true">›</span></a>`;
+  let card = "";
+  if (m) {
+    const it = m.kind === "gift" ? item(m.item) : null;
+    card = `<section class="card mailcard"><div class="mail-pet">${petOrWave(m.from.pet, 96)}</div>
+      <div class="bubble">${it ? `🎁 I got you the <b>${esc(it.name)}</b>! It's in your locker.` : esc(m.text)}<span class="muted small">@${esc(m.from.username)}${r.messages.length > 1 ? ` · ${r.messages.length - 1} more` : ""}</span></div>
+      <div class="row" style="gap:8px">${it ? `<a class="btn sm" href="#/locker" id="mail-wear">Wear it</a>` : ""}<button class="btn sm" id="mail-reply">💌 Reply</button><button class="btn sm primary" id="mail-ok">${r.messages.length > 1 ? "Next" : "Aww, thanks"}</button></div></section>`;
+  } else if (res) {
+    const t = res.status === "expired" ? `⏳ Your duel with <b>@${esc(res.other.username)}</b> ran out of time.` : res.status === "declined" ? `@${esc(res.other.username)} passed on your duel this time.`
+      : `⚔️ ${res.result === "win" ? "You beat" : res.result === "tie" ? "You tied with" : "You lost to"} <b>@${esc(res.other.username)}</b> · ${fmt(res.my_score)} to ${fmt(res.their_score)} · +${res.result === "win" ? 100 : res.result === "tie" ? 60 : 25} 🪙`;
+    card = `<section class="card duelres ${res.result || ""}"><span class="mail-pet sm">${petOrWave(res.other.pet, 56)}</span><div class="grow">${t}</div><div class="row" style="gap:6px">${res.other.id && res.status !== "declined" ? `<a class="btn sm" href="#/duel/new/${res.other.id}">Rematch</a>` : ""}<button class="btn sm primary" id="res-ok">OK</button></div></section>`;
+  }
+  box.innerHTML = card + fr;
+  const seen = async () => { await api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {}); SOC.messages.shift(); homeSocial(); };
+  if ($("mail-ok")) $("mail-ok").onclick = seen;
+  if ($("mail-wear")) $("mail-wear").onclick = () => api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {});
+  if ($("mail-reply")) $("mail-reply").onclick = () => { const f = r.friends.find((x) => x.id === m.from.id); seen(); if (f) msgSheet(f); };
+  if ($("res-ok")) $("res-ok").onclick = async () => { await api("/duel/seen", { method: "POST", body: { id: res.id } }).catch(() => {}); SOC.duels.results.shift(); homeSocial(); };
+}
+
+route(/^\/friends$/, async () => {
+  if (GUEST) { app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1><div class="card stack"><p>Friends need an account, so you can find each other. It's free.</p><a class="btn primary" href="#/join">Make an account</a></div></div>`; return; }
+  app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1><p class="muted">Loading…</p></div>`;
+  const r = await loadSocial(); if (location.hash !== "#/friends") return;
+  if (!r) { app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1><p class="err">Couldn't load friends. Check your signal.</p></div>`; return; }
+  const rec = (f) => (f.record.w + f.record.l + f.record.t ? `Duels: you ${f.record.w}–${f.record.l}${f.record.t ? ` (${f.record.t} tie${f.record.t > 1 ? "s" : ""})` : ""}` : "No duels yet");
+  app.innerHTML = `${topbar("/")}<div class="stack"><h1>Friends</h1>
+    <section class="card stack fcode"><span class="muted small">Your friend code</span><b class="code">${esc(r.code || "…")}</b>
+      <div class="row" style="gap:8px"><button class="btn sm" id="fc-share">Share code</button><button class="btn sm ghost" id="fc-copy">Copy</button></div>
+      <span class="muted small">Friends can also find you on the leaderboard as <b>@${esc(ME.user.username || "")}</b>.</span></section>
+    <section class="card stack" style="gap:8px"><b>Add a friend</b><div class="row" style="gap:8px"><input id="fa-in" placeholder="Friend code or @username" autocomplete="off" autocapitalize="off" style="flex:1;min-width:0"><button class="btn primary" id="fa-go">Add</button></div>
+      <span class="muted small">They get a request to accept first. Nothing is shared until they say yes.</span></section>
+    ${!r.has_push ? `<a class="notice" href="#/settings">🔔 <b style="display:inline">Turn on notifications</b> so you know when a friend sends a duel, a gift or a message.</a>` : ""}
+    ${r.incoming.length ? `<h2 class="sec">Requests</h2>${r.incoming.map((u, i) => `<div class="lbrow big"><span class="lb-pet">${petOrWave(u.pet, 40)}</span><div class="grow"><b>@${esc(u.username)}</b><span class="muted small">wants to be friends</span></div><button class="btn sm primary" data-acc="${i}">Accept</button><button class="btn sm ghost" data-dec="${i}">Decline</button></div>`).join("")}` : ""}
+    <h2 class="sec">Your friends${r.friends.length ? ` · ${r.friends.length}` : ""}</h2>
+    ${r.friends.length ? r.friends.map((f, i) => `<button type="button" class="lbrow big frow2" data-f="${i}"><span class="lb-pet">${petOrWave(f.pet, 44)}</span><div class="grow lb-who"><b>@${esc(f.username)}</b><span class="muted small">${rec(f)}${f.coins_today ? ` · 🪙 +${f.coins_today} today` : ""}</span></div><span aria-hidden="true">›</span></button>`).join("")
+      : `<div class="card"><p class="muted" style="margin:0">No friends yet. Share your code, or tap someone on the <a href="#/leaderboard">leaderboard</a>.</p></div>`}
+    ${r.outgoing.length ? `<p class="muted small">Waiting for: ${r.outgoing.map((u) => "@" + esc(u.username)).join(", ")}</p>` : ""}
+    <div class="card stack" style="gap:6px"><b>How friends work</b><span class="muted small">🪙 When a friend earns coins, you get a 5% bonus (they still keep all of theirs), and the same for them when you study.<br>💌 Send cute messages · 🎁 gift outfits · ⚔️ duel on your hardest words.<br>👀 Sometimes a friend's Maniac drops by during your lessons.</span></div>
+  </div>`;
+  const shareTxt = `Add me on Study Mania! My friend code is ${r.code}. https://studymania.app`;
+  $("fc-copy").onclick = () => { navigator.clipboard?.writeText(r.code).then(() => toast("Code copied")).catch(() => toast(r.code)); };
+  $("fc-share").onclick = () => { if (navigator.share) navigator.share({ text: shareTxt }).catch(() => {}); else navigator.clipboard?.writeText(shareTxt).then(() => toast("Copied. Paste it to a friend!")).catch(() => toast(shareTxt)); };
+  const add = async () => {
+    const v = $("fa-in").value.trim(); if (!v) return;
+    const asCode = !v.startsWith("@") && /^[A-Za-z0-9]{6}$/.test(v);
+    try {
+      let res;
+      try { res = await api("/friends/request", { method: "POST", body: asCode ? { code: v } : { username: v } }); }
+      catch (e) { if (asCode && e.status === 404) res = await api("/friends/request", { method: "POST", body: { username: v } }); else throw e; }
+      toast(res.friends ? `🤝 You and @${res.username} are friends!` : `Request sent to @${res.username}. They'll get it at the top of their screen.`, 4000);
+      await loadSocial(); render();
+    } catch (e) { toast(e.message, 4000); }
+  };
+  $("fa-go").onclick = add; $("fa-in").onkeydown = (e) => { if (e.key === "Enter") add(); };
+  app.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => respondFriend(r.incoming[+b.dataset.acc], true)));
+  app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => respondFriend(r.incoming[+b.dataset.dec], false)));
+  app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => friendSheet(r.friends[+b.dataset.f])));
+});
+
+function friendSheet(f) {
+  const r = f.record, any = r.w + r.l + r.t;
+  const el = sheet(`<div class="stack" style="align-items:center;text-align:center;gap:8px"><div>${petOrWave(f.pet, 120)}</div><h2 style="margin:0">@${esc(f.username)}</h2>
+    <p class="muted small" style="margin:0">${any ? `Duel record: <b>you ${r.w} – ${r.l} @${esc(f.username)}</b>${r.t ? ` · ${plural(r.t, "tie")}` : ""}` : "No duels yet. Be the first!"}</p></div>
+    <div class="stack" style="gap:8px;margin-top:12px"><a class="btn primary block" href="#/duel/new/${f.id}">⚔️ Send a duel</a><button class="btn block" id="fs-msg">💌 Send a message</button><button class="btn block" id="fs-gift">🎁 Send a fit</button>
+    <button class="btn ghost block" id="fs-rm" style="color:var(--bad)">Remove friend</button></div>`);
+  el.querySelector("#fs-msg").onclick = () => { el.remove(); msgSheet(f); };
+  el.querySelector("#fs-gift").onclick = () => { el.remove(); giftSheet(f); };
+  el.querySelector("#fs-rm").onclick = async () => {
+    el.remove();
+    if (!(await confirmSheet(`Remove @${esc(f.username)}?`, "You'll stop sharing coin bonuses, messages and duels. They won't be told.", "Remove", { danger: true }))) return;
+    try { await api("/friends/remove", { method: "POST", body: { id: f.id } }); toast("Removed."); } catch (e) { toast(e.message); }
+    await loadSocial(); render();
+  };
+}
+function msgSheet(f) {
+  const petName = f.pet_name || null; // only friends see each other's Maniac names
+  const list = MSGS.map((t, i) => [i, t]).filter(([i]) => petName || !msgNeedsPet(i));
+  const el = sheet(`<h2>💌 Message @${esc(f.username)}</h2><p class="muted small">Your Maniac brings it to their Home screen.</p><div class="msglist">${list.map(([i]) => `<button type="button" class="msgopt" data-m="${i}">${esc(msgText(i, petName))}</button>`).join("")}</div><button class="btn ghost block" id="ms-x">Cancel</button>`, { wide: true });
+  el.querySelector("#ms-x").onclick = () => el.remove();
+  el.querySelectorAll("[data-m]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await api("/friends/message", { method: "POST", body: { to: f.id, msg: +b.dataset.m } }); el.remove(); toast(`💌 Sent to @${f.username}!`); buzz(10); }
+    catch (e) { b.disabled = false; toast(e.message); }
+  }));
+}
+function giftSheet(f) {
+  const T = todayStr(), has = new Set(f.has || []);
+  const ORDER = { top: 0, hat: 1, glasses: 2, hair: 3 };
+  const list = ITEMS.filter((it) => it.price > 0 && it.slot !== "freeze" && inSeason(it, T) && !has.has(it.id)).sort((a, b) => (!!b.season - !!a.season) || ORDER[a.slot] - ORDER[b.slot]);
+  const onFriend = (it) => {
+    if (!f.pet?.species) return previewPet(it, 70);
+    const p = { ...f.pet, wear: { ...(f.pet.wear || {}) } };
+    if (it.slot === "hair") p.hair = it.id; else p.wear[it.slot] = it.id;
+    return petSVG(p, { size: 70, anim: false });
+  };
+  const el = sheet(`<h2>🎁 Send @${esc(f.username)} a fit</h2><p class="muted small">Same price as the shop. It goes straight into their locker. You have 🪙 ${fmt(ME.user.points || 0)}.</p>
+    <div class="igrid">${list.map((it, i) => `<button type="button" class="itile" data-g="${i}">${onFriend(it)}<b>${esc(it.name)}</b><span class="itag">🪙 ${fmt(it.price)}</span></button>`).join("") || `<p class="muted">They already have everything in the shop! 😮</p>`}</div>
+    <button class="btn ghost block" id="gs-x">Cancel</button>`, { wide: true });
+  el.querySelector("#gs-x").onclick = () => el.remove();
+  el.querySelectorAll("[data-g]").forEach((b) => (b.onclick = async () => {
+    const it = list[+b.dataset.g];
+    if ((ME.user.points || 0) < it.price) return toast(`You need 🪙 ${fmt(it.price - (ME.user.points || 0))} more for that one.`);
+    if (!(await confirmSheet(`Send the ${esc(it.name)}?`, `🪙 ${fmt(it.price)} from your coins. @${esc(f.username)} gets it right away.`, "Send gift 🎁"))) return;
+    try { await api("/friends/gift", { method: "POST", body: { to: f.id, item: it.id } }); el.remove(); await loadMe(); toast(`🎁 Sent! @${f.username} will see it on their Home screen.`, 4000); chime("good"); await loadSocial(); }
+    catch (e) { toast(e.message); }
+  }));
+}
+// Tapping someone on the leaderboard
+async function lbPerson(username, pet) {
+  if (GUEST) return toast("Make an account to add friends.");
+  if (username === ME?.user?.username) return;
+  const r = await loadSocial(); if (!r) return;
+  const f = r.friends.find((x) => x.username === username); if (f) return friendSheet(f);
+  const inc = r.incoming.find((x) => x.username === username); if (inc) return respondFriend(inc, true);
+  if (r.outgoing.some((x) => x.username === username)) return toast(`Request sent. Waiting for @${username} to say yes.`);
+  const el = sheet(`<div class="stack" style="align-items:center;text-align:center;gap:8px"><div>${petOrWave(pet, 110)}</div><h2 style="margin:0">@${esc(username)}</h2></div>
+    <button class="btn primary block" id="lp-add" style="margin-top:12px">👋 Add friend</button><button class="btn ghost block" id="lp-x">Close</button>`);
+  el.querySelector("#lp-x").onclick = () => el.remove();
+  el.querySelector("#lp-add").onclick = async () => {
+    el.remove();
+    if (!(await confirmSheet(`Send @${esc(username)} a friend request?`, "It pops up at the top of their screen. You'll be friends once they accept.", "Send request"))) return;
+    try { const res = await api("/friends/request", { method: "POST", body: { username } }); toast(res.friends ? `🤝 You and @${username} are friends!` : `Request sent to @${username}.`); await loadSocial(); }
+    catch (e) { toast(e.message, 4000); }
+  };
+}
+
+// ---------- duels: your own 10 hardest words, 8 seconds each, faster = more points ----------
+route(/^\/duel\/(new|play)\/([\w-]+)$/, async (mode, ref) => {
+  if (GUEST) return go("/friends");
+  app.innerHTML = `${topbar("/friends", { stats: false })}<div class="stack"><p class="muted">Loading…</p></div>`;
+  const r = await loadSocial();
+  const duel = mode === "play" ? r?.duels.incoming.find((d) => d.id === ref) : null;
+  const friend = mode === "new" ? r?.friends.find((f) => f.id === ref) : duel?.other;
+  if (!friend || (mode === "play" && !duel)) { toast(mode === "play" ? "That duel isn't open anymore." : "You can only duel friends."); return go("/friends"); }
+  const here = location.hash;
+  const usable = ME.courses.filter((c) => !c.archived && (c.learned || 0) >= 4);
+  const head = `<div class="duelhead"><div class="dside">${petOrWave(myPet()?.species ? myPet() : null, 84)}<b>You</b></div><span class="vs">VS</span><div class="dside them">${petOrWave(friend.pet, 84)}<b>@${esc(friend.username)}</b></div></div>`;
+  if (!usable.length) {
+    app.innerHTML = `${topbar("/friends", { stats: false })}<div class="stack">${head}<div class="card"><p style="margin:0">Duels use words you've learned. Finish a lesson or two (at least 4 words in a class), then come back!</p></div></div>`;
+    return;
+  }
+  const pickClass = () => new Promise((res) => {
+    if (usable.length === 1) return res(usable[0]);
+    app.innerHTML = `${topbar("/friends", { stats: false })}<div class="stack">${head}<h2 class="sec">Pick a class to duel with</h2><p class="muted small" style="margin-top:-6px">You each get your own hardest words, from your own class.</p>
+      ${usable.map((c, i) => `<button type="button" class="lbrow big" data-c="${i}"><div class="grow"><b>${esc(c.name)}</b><span class="muted small">${plural(c.learned, "word")} learned</span></div><span>›</span></button>`).join("")}</div>`;
+    app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => res(usable[+b.dataset.c])));
+  });
+  const c = await pickClass(); if (location.hash !== here) return;
+  let d; try { d = await loadCourse(c.id); } catch (e) { toast(e.message); return go("/friends"); }
+  const pool = d.cards.filter((k) => !isPair(k) && isLearned(d, k) && (k.simple || k.definition));
+  const qs = pool.slice().sort((a, b) => (know(d, a) ?? 0) - (know(d, b) ?? 0) || Math.random() - 0.5).slice(0, DUEL.N);
+  const meaning = (k) => maskTerm(k.simple || k.definition, k);
+  app.innerHTML = `${topbar("/friends", { stats: false })}<div class="stack">${head}
+    <section class="card stack" style="gap:6px;text-align:center"><b style="font-size:18px">${mode === "play" ? `@${esc(friend.username)} challenged you!` : `Challenge @${esc(friend.username)}`}</b>
+    <span class="muted">Your ${plural(qs.length, "hardest word")} from ${esc(c.name)} · ${DUEL.SECS} seconds each.<br>Right = 100 points, plus up to 50 more for speed.${mode === "play" ? "<br>Their score stays hidden until you finish." : `<br>They'll have ${DUEL.DAYS} days to beat you.`}</span>
+    <span class="muted small">Winner gets 🪙 ${DUEL.WIN} · the other gets 🪙 ${DUEL.LOSE} for playing.</span></section>
+    <button class="btn primary block big" id="du-go">⚔️ Start</button></div>`;
+  await new Promise((res) => ($("du-go").onclick = res)); if (location.hash !== here) return;
+  for (const n of [3, 2, 1]) { app.innerHTML = `<div class="cele"><div class="duelcount">${n}</div></div>`; chime("good"); await sleepMs(650); if (location.hash !== here) return; }
+  let score = 0, right = 0;
+  for (let i = 0; i < qs.length; i++) {
+    const k = qs[i];
+    const others = shuffle(d.cards.filter((x) => x.id !== k.id && !isPair(x) && (x.simple || x.definition))).map(meaning).filter((t, j, a) => t !== meaning(k) && a.indexOf(t) === j).slice(0, 3);
+    const opts = shuffle([meaning(k), ...others]);
+    app.innerHTML = `<div class="sess duel"><div class="ghud"><span class="kicker">⚔️ vs @${esc(friend.username)}</span><div class="hud"><b>${i + 1}/${qs.length}</b> · <b id="du-sc">${fmt(score)}</b> pts</div></div>
+      <div class="dbar"><i id="du-t"></i></div><div class="qbody"><div class="prompt"><h2 class="term">${esc(k.term)}</h2><p class="muted small">What does it mean?</p></div>
+      <div class="opts">${opts.map((o, j) => `<button type="button" class="opt" data-o="${j}">${esc(o)}</button>`).join("")}</div></div></div>`;
+    const t0 = performance.now(), bar = $("du-t");
+    const picked = await new Promise((res) => {
+      let done = false; const fin = (v) => { if (!done) { done = true; cancelAnimationFrame(raf); res(v); } };
+      let raf = 0; const tick = () => { if (location.hash !== here) return fin(null); const left = DUEL.SECS * 1000 - (performance.now() - t0); bar.style.width = Math.max(0, left / (DUEL.SECS * 10)) + "%"; if (left <= 0) return fin(-1); raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
+      app.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => fin(+b.dataset.o)));
+    });
+    if (location.hash !== here) return;
+    const ok = picked >= 0 && opts[picked] === meaning(k), pts = duelPoints(ok, DUEL.SECS * 1000 - (performance.now() - t0));
+    score += pts; if (ok) right++;
+    app.querySelectorAll("[data-o]").forEach((b) => { const o = opts[+b.dataset.o]; if (o === meaning(k)) b.classList.add("right"); else if (+b.dataset.o === picked) b.classList.add("wrong"); b.disabled = true; });
+    $("du-sc").textContent = fmt(score); chime(ok ? "good" : "bad"); buzz(ok ? 8 : [20, 40, 20]);
+    if (ok) { const p = document.createElement("div"); p.className = "duelpts"; p.textContent = "+" + pts; app.querySelector(".prompt").appendChild(p); }
+    await sleepMs(ok ? 600 : 1100); if (location.hash !== here) return;
+  }
+  app.innerHTML = `<div class="cele"><div class="big-emoji">⚔️</div><h2>Saving…</h2></div>`;
+  try {
+    if (mode === "new") {
+      await api("/duel/send", { method: "POST", body: { to: friend.id, score, right } });
+      app.innerHTML = `<div class="cele">${head}<h2>Duel sent!</h2><p class="muted">You scored <b>${fmt(score)}</b> (${right}/${qs.length} right). @${esc(friend.username)} has ${DUEL.DAYS} days to beat it. You'll get a heads-up when they play.</p><a class="btn primary" href="#/">Done</a></div>`;
+      confetti(0.4);
+    } else {
+      const res = await api("/duel/play", { method: "POST", body: { id: duel.id, score, right } });
+      await loadMe().catch(() => {}); await loadSocial();
+      const t = res.result === "win" ? "You win! 🏆" : res.result === "tie" ? "It's a tie! 🤝" : `@${esc(friend.username)} wins this one`;
+      app.innerHTML = `<div class="cele duelend ${res.result}">${head}<h2>${t}</h2><div class="duelscore"><span><b>${fmt(res.my_score)}</b>you</span><span><b>${fmt(res.their_score)}</b>@${esc(friend.username)}</span></div>
+        <p class="muted">+🪙 ${res.coins} coins${res.result === "loss" ? " for playing. Rematch?" : ""}</p><div class="row" style="gap:8px;justify-content:center"><a class="btn" href="#/duel/new/${friend.id}">⚔️ Rematch</a><a class="btn primary" href="#/">Done</a></div></div>`;
+      if (res.result === "win") { confetti(1); chime("win"); }
+    }
+  } catch (e) { app.innerHTML = `<div class="cele"><h2>Couldn't save the duel</h2><p class="muted">${esc(e.message)}</p><a class="btn primary" href="#/friends">Back</a></div>`; }
+});
+
+// ---------- a friend's Maniac drops by during a lesson (about once a lesson, taking turns between friends) ----------
+const DUOS = [
+  { k: "hi5", say: "high five! ✋", act: "wave", mine: "wave" }, { k: "hug", say: "💛", act: "hearts", mine: "hearts" },
+  { k: "dance", say: "♪ ♫", act: "music", mine: "music" }, { k: "snack", say: "want a bite?", act: "eat", mine: "admire" },
+  { k: "cheer", say: "you got this!", act: "stars", mine: "stars" }, { k: "cozy", say: "study date ☕", act: "cocoa", mine: "cocoa" },
+];
+const CAMEO = { hash: "", n: 0, at: 0, done: false };
+function cameoPick(host) {
+  if (CAMEO.hash !== location.hash) Object.assign(CAMEO, { hash: location.hash, n: 0, at: 2 + Math.floor(Math.random() * 4), done: false });
+  if (!host || CAMEO.done || !/^#\/s\//.test(location.hash)) return null;
+  CAMEO.n++;
+  const fr = (SOC?.friends || []).filter((f) => f.pet?.species && stageOf(f.pet.days).id !== "egg");
+  if (!fr.length || CAMEO.n < CAMEO.at) return null;
+  CAMEO.done = true;
+  const i = store.get("sm-cameo-i", 0); store.set("sm-cameo-i", i + 1);
+  return { f: fr[i % fr.length], duo: DUOS[(i + Math.floor(Math.random() * DUOS.length)) % DUOS.length] };
+}
+function friendCameo(host, mine, young, c) {
+  const sz = Math.round(petSize(mine) * 0.8);
+  host.classList.add("duo");
+  const fs = document.createElement("span");
+  fs.className = `friendpet${young ? " young" : ""} duo-${c.duo.k}`; fs.setAttribute("aria-hidden", "true");
+  fs.style.width = fs.style.height = sz + "px";
+  fs.innerHTML = `<i class="pmove">${petSVG(c.f.pet, { size: sz, mood: "idle", act: c.duo.act })}</i><b class="duo-say">${esc(c.duo.say)}</b><em class="duo-name">@${esc(c.f.username)}</em>`;
+  host.prepend(fs); mine.classList.add("duo-me", "duo-" + c.duo.k);
+  setTimeout(() => { fs.classList.add("leave"); mine.classList.remove("duo-me", "duo-" + c.duo.k); setTimeout(() => fs.remove(), 800); }, 6500);
+}
+
 // ---------- leaderboard ----------
 route(/^\/leaderboard$/, async () => {
   let board = "week";
   const draw = async () => {
-    app.innerHTML = `${topbar("/")}<div class="stack"><h1>Leaderboard</h1>
+    app.innerHTML = `${topbar("/")}<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><h1>Leaderboard</h1><a class="btn sm" href="#/friends">👥 Friends</a></div>
+      <p class="muted small" style="margin-top:-8px">Tap someone to add them as a friend.</p>
       <div class="tabs" role="group" aria-label="Board"><button id="lb-week" aria-pressed="${board === "week"}">This week's XP</button><button id="lb-streak" aria-pressed="${board === "streak"}">Longest streak</button></div>
       <div id="lb-body" class="stack" style="gap:8px"><p class="muted">Loading…</p></div></div>`;
     $("lb-week").onclick = () => { board = "week"; draw(); };
@@ -1080,11 +1373,12 @@ route(/^\/leaderboard$/, async () => {
       const r = await api(`/leaderboard?board=${board}`);
       const unit = board === "week" ? "XP" : "days";
       if (!$("lb-body")) return; // left the page while it loaded
-      $("lb-body").innerHTML = (r.top.length ? r.top.map((p) => `<div class="lbrow big ${p.me ? "me" : ""}"><span class="medal">${["🥇", "🥈", "🥉"][p.rank - 1] || `<span class="rk">${p.rank}</span>`}</span><span class="lb-pet">${p.pet ? petSVG(p.pet, { size: 40, anim: false }) : ""}</span><div class="grow lb-who"><b>@${esc(p.username)}${p.me ? " (you)" : ""}</b><span class="lb-rank">${emblemSVG(rankOf(p.xp), 18, { anim: false })}${esc(rankOf(p.xp).name)}</span></div><span class="lbscore">${fmt(p.score)} ${unit}</span></div>`).join("")
+      $("lb-body").innerHTML = (r.top.length ? r.top.map((p, i) => `<div class="lbrow big ${p.me ? "me" : "tap"}" data-lbi="${i}" ${p.me ? "" : `role="button" tabindex="0" aria-label="@${esc(p.username)}"`}><span class="medal">${["🥇", "🥈", "🥉"][p.rank - 1] || `<span class="rk">${p.rank}</span>`}</span><span class="lb-pet">${p.pet ? petSVG(p.pet, { size: 40, anim: false }) : ""}</span><div class="grow lb-who"><b>@${esc(p.username)}${p.me ? " (you)" : ""}</b><span class="lb-rank">${emblemSVG(rankOf(p.xp), 18, { anim: false })}${esc(rankOf(p.xp).name)}</span></div><span class="lbscore">${fmt(p.score)} ${unit}</span></div>`).join("")
         : `<div class="card"><p class="muted">Nobody's on this board yet. Be the first.</p></div>`) +
         `<p class="muted small" style="margin-top:6px">${GUEST ? `<a href="#/join">Make an account</a> to join the leaderboard.` : r.hidden ? "You're hidden. Turn it back on in Settings." : r.me?.rank ? `You're #${r.me.rank} with ${r.me.score} ${unit}.` : board === "week" ? "Earn XP this week to get ranked." : "Start a streak to get ranked."} ${board === "week" ? "Resets every Monday." : ""} ${r.players === 1 ? "1 person" : r.players + " people"} on Study Mania.</p>` +
         (ME?.user?.is_mod && !GUEST ? `<button class="btn ghost block" id="lb-mod">🛡️ See everyone on the app</button>` : "");
       if ($("lb-mod")) $("lb-mod").onclick = modUsers;
+      app.querySelectorAll("[data-lbi]").forEach((el) => { const p = r.top[+el.dataset.lbi]; if (!p.me) el.onclick = () => lbPerson(p.username, p.pet); });
     } catch (e) { if ($("lb-body")) $("lb-body").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   draw();
