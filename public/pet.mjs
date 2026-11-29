@@ -459,7 +459,7 @@ function topSVG(id, gid, tint, sp) {
 function glassesSVG(id) { // drawn for eyes at (47,64) and (73,64)
   const arms = (c, w = 3) => `<path d="M35 61 L23 58 M85 61 L97 58" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
   switch (id) {
-    case "silvergog": return `<path d="M22 62 Q24 57 35 60 M85 60 Q96 57 98 62" fill="none" stroke="#5b6475" stroke-width="5" stroke-linecap="round"/>`
+    case "silvergog": return `<path d="M22 62 Q24 57 35 60 M85 60 Q96 57 98 62" fill="none" stroke="#23252e" stroke-width="5" stroke-linecap="round"/>`
       + [47, 73].map((x) => `<circle cx="${x}" cy="64" r="12.5" fill="#cfe8ff" fill-opacity=".35"/><circle cx="${x}" cy="64" r="12.5" fill="none" stroke="#c9d3e3" stroke-width="4.5"/><circle cx="${x}" cy="64" r="12.5" fill="none" stroke="#8d97a8" stroke-width="1.2" stroke-dasharray="2 4"/><path d="M${x - 7} ${59} Q${x - 4} ${55} ${x + 1} ${55}" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>`).join("")
       + `<path d="M58.5 63 Q60 60 61.5 63" fill="none" stroke="#c9d3e3" stroke-width="4"/>`;
     case "round": return `<circle cx="47" cy="64" r="11" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="73" cy="64" r="11" fill="none" stroke="${INK}" stroke-width="3"/><path d="M58 63 L62 63" stroke="${INK}" stroke-width="3"/>` + arms(INK);
@@ -553,7 +553,9 @@ export function petSVG(p, opts = {}) {
   // Jelly's pointy tip pokes through the middle of fuller styles: tuck a hair-colored cap over it first.
   const jellyCap = sp === "jelly" && !hideHair && JELLY_CAP.has(p.hair) ? `<path d="M37 53 C39 40 48 32 60 32 C72 32 81 40 83 53 Q60 45 37 53 Z" fill="${hairColor}"/>` : "";
   const inner = `${hideHair ? "" : mv(hp.back)}${armsBehind}${bodySVG(sp, p.skin)}${jellyCap}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
-    ${glassesId && mood !== "sleep" ? `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>` : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
+    ${glassesId && mood !== "sleep" ? (sp === "sticker" // Sticker's head is narrower: glasses arms and straps stop at its edges instead of sticking out
+      ? `<defs><clipPath id="gc${id}"><rect x="27" y="0" width="66" height="120"/></clipPath></defs><g clip-path="url(#gc${id})" style="transform-box:view-box"><g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g></g>`
+      : `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>`) : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
   const scale = { baby: 0.6, kid: 0.74, teen: 0.88 }[stage] || 1;
   const moveCls = mood === "happy" ? "p-jump" : mood === "yikes" ? "p-shiver" : mood === "sleep" ? "p-breathe" : `p-${sp}${elder ? " p-slow" : ""}`;
   const extras = (mood === "yikes" ? `<path class="p-drop" d="M98 46 Q104 56 98 60 Q92 56 98 46 Z" fill="#9cc8f5"/>` : "")

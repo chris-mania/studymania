@@ -2392,8 +2392,8 @@ function celebrate(before, { xp, accuracy, best, text, title, after }) {
   const curC = ME.courses.find((c) => c.id === curClass());
   const revC = after === "learn" && G.done && curC && curC.due > 0 && !reviewSkipped(curC.id) ? curC : null;
   const nn = upNext();
-  app.innerHTML = `<div class="sess"><div class="cele">
-    ${myPet() && petMode() !== "off" ? `<div class="cele-pet">${petSVG(myPet(), { size: 124, mood: "happy" })}</div>` : `<div class="big-emoji">${emoji}</div>`}<h1>${head}</h1>
+  app.innerHTML = `<div class="sess"><div class="cele fin">
+    ${myPet() && petMode() !== "off" ? `<div class="cele-pet">${petSVG(myPet(), { size: 96, mood: "happy" })}</div>` : `<div class="big-emoji">${emoji}</div>`}<h1>${head}</h1>
     <p class="muted">${text} ${best >= 3 ? `Best run: ${best} in a row.` : ""}</p>
     <div class="tiles"><div class="tile xp"><b id="xpn">0</b><span>XP</span></div><div class="tile fl"><b>${ME.user.streak}</b><span>Streak</span></div><div class="tile acc"><b>${accuracy}%</b><span>Correct</span></div></div>
     ${xp > 0 ? `<p class="coinsline">🪙 +${xp} coins for the shop</p>` : ""}

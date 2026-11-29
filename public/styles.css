@@ -1348,3 +1348,13 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .fgrid:not(.big) .fc-acts .primary{grid-column:1/-1}
 .fs-code .muted{white-space:nowrap}
 .fs-code{flex-wrap:wrap}.fs-code .btn.sm{padding-left:12px;padding-right:12px}
+
+/* Lesson finish screen: compact, so every button (incl. "Done for now") fits on screen without scrolling */
+.cele.fin{flex:0 0 auto;justify-content:flex-start;gap:12px;padding:6px 0 0}
+.cele.fin h1{font-size:28px;line-height:1.15;margin:0}
+.cele.fin p{margin:0}
+.cele.fin .big-emoji{font-size:56px;line-height:1}
+.sess:has(.cele.fin){gap:10px}
+.sess:has(.cele.fin) .footbtn{gap:8px}
+@media (max-height:720px){.cele.fin .cele-pet svg{width:72px;height:72px}.cele.fin{gap:8px}.cele.fin h1{font-size:24px}}
+.cele.fin .tiles .tile{padding:10px 4px}.cele.fin .todaybox>div{padding-top:10px;padding-bottom:10px}
