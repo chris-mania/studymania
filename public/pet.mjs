@@ -40,8 +40,8 @@ export const nextStage = (days) => STAGES.find((s) => s.min > (days || 0)) || nu
 // One price per kind of item (free rank jackets and the elder's wizard hat stay free).
 export const SLOT_PRICE = { hair: 600, top: 800, hat: 700, glasses: 500 };
 export const ITEMS = [
-  // hairstyles
-  ["spiky", "hair", "Spiky mop", 600], ["swirl", "hair", "Swirl", 600], ["flame", "hair", "Flame", 600], ["wisps", "hair", "Wisps", 600],
+  // hairstyles (Bald is free for everyone: shave it off anytime, grow any owned style back anytime)
+  ["bald", "hair", "Bald", 0, { free: true }], ["spiky", "hair", "Spiky mop", 600], ["swirl", "hair", "Swirl", 600], ["flame", "hair", "Flame", 600], ["wisps", "hair", "Wisps", 600],
   ["buzz", "hair", "Buzz cut", 600], ["afro", "hair", "Afro", 600], ["long", "hair", "Long & straight", 600], ["ponytail", "hair", "Ponytail", 600],
   ["buns", "hair", "Space buns", 600], ["mohawk", "hair", "Mohawk", 600], ["swoop", "hair", "Side swoop", 600], ["braids", "hair", "Braids", 600],
   ["bowl", "hair", "Bowl cut", 600], ["bedhead", "hair", "Bedhead", 600], ["topknot", "hair", "Top knot", 600], ["wavy", "hair", "Wavy", 600],
@@ -115,6 +115,7 @@ export function owns(pet, xp, id) {
   const it = item(id); if (!it || !pet) return false;
   if (it.rank != null) return rankOf(xp).tier >= it.rank; // tier 12 = Study Maniac
   if (it.elder) return stageOf(pet.days).id === "elder";
+  if (it.free) return true;
   return (pet.owned || []).includes(id);
 }
 // Clean up a pet object that came from storage.

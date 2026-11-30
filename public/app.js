@@ -928,7 +928,7 @@ function previewPet(it, size = 84, anim = false) {
 }
 function stateTag(it, st) {
   if (st === "wearing") return `<span class="itag on">Wearing</span>`;
-  if (st === "owned") return `<span class="itag">Owned</span>`;
+  if (st === "owned") return `<span class="itag">${it.free ? "Free ✂️" : "Owned"}</span>`;
   if (st === "rank") return `<span class="itag lock">🔒 ${esc(TIERS[it.rank][0])} rank</span>`;
   if (st === "elder") return `<span class="itag lock">🔒 Wise elder</span>`;
   if (st === "full") return `<span class="itag">Full (${FREEZE_MAX})</span>`;
@@ -942,7 +942,7 @@ function itemSheet(it, redraw) {
     <div class="stack" style="gap:8px">${
       st === "buy" ? (!p && it.slot !== "freeze" ? `<button class="btn primary block" id="is-claim">Claim your free egg</button>`
         : `<button class="btn primary block" id="is-buy" ${pts < it.price ? "disabled" : ""}>Buy for 🪙 ${fmt(it.price)}</button>${pts < it.price ? `<p class="small muted" style="text-align:center">You have 🪙 ${fmt(pts)}. ${fmt(it.price - pts)} more to go: points come from every lesson, review and game.</p>` : ""}`)
-      : st === "owned" ? `<button class="btn primary block" id="is-wear">Put it on</button>`
+      : st === "owned" ? `<button class="btn primary block" id="is-wear">${it.id === "bald" ? "✂️ Shave it off · Free" : "Put it on"}</button>${it.id === "bald" ? `<p class="small muted" style="text-align:center;margin:0">Changed your mind? Pick any hairstyle you own in the locker room to grow it back.</p>` : ""}`
       : st === "wearing" && ["top", "glasses", "hat"].includes(it.slot) ? `<button class="btn block" id="is-off">Take it off</button>` : ""}
       <button class="btn ghost block" id="is-close">Close</button></div>`);
   el.querySelector("#is-close").onclick = () => el.remove();
@@ -1018,7 +1018,7 @@ route(/^\/locker$/, () => {
       ${tab === "top" && cur && TINTABLE[cur] ? (() => { const t = tintOf(p, cur);
         return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Colors · ${esc(ITEMS.find((x) => x.id === cur)?.name || "")}</b>${tintParts(cur).map((part) => `<div class="stack" style="gap:6px"><span class="muted small">${esc(TINTABLE[cur][part][0])}</span>
           <div class="swatches" role="group" aria-label="${esc(TINTABLE[cur][part][0])} color">${tintAuto(cur, part) ? `<button type="button" class="sw auto" data-tint="${part}" data-c="" aria-label="Auto (matches the main color)" aria-pressed="${t[part] === null}">Auto</button>` : ""}${TINT_COLORS.map((c) => `<button type="button" class="sw" data-tint="${part}" data-c="${c}" style="--c:${c}" aria-label="${c}" aria-pressed="${t[part] === c}"></button>`).join("")}</div></div>`).join("")}</div>`; })() : ""}
-      ${tab === "hair" && st.id !== "elder" ? (() => { const ds = dyeState(p), name = (id) => HAIR_COLORS.find((h) => h[0] === id)?.[1] || id;
+      ${tab === "hair" && st.id !== "elder" && p.hair !== "bald" ? (() => { const ds = dyeState(p), name = (id) => HAIR_COLORS.find((h) => h[0] === id)?.[1] || id;
         const status = !ds ? `Natural ${name(p.color)}. Dye it any color for 🪙 ${DYE_PRICE}.` : ds.fade > 0 ? `${name(ds.c)} is fading back to ${name(p.color)}. Fully back in ${plural(ds.goneIn, "day")}. Re-dye for 🪙 ${DYE_PRICE}.` : `Dyed ${name(ds.c)}. Starts fading back to ${name(p.color)} in ${plural(ds.fadeIn, "day")}.`;
         return `<div class="card stack tintcard" style="gap:10px"><b>🎨 Hair dye · 🪙 ${DYE_PRICE}</b><span class="muted small">${status}</span>
           <div class="swatches" role="group" aria-label="Hair dye color">${HAIR_COLORS.map(([id, nm, hex]) => `<button type="button" class="sw ${id === p.color ? "natural" : ""}" data-dye="${id}" style="--c:${hex}" aria-label="${nm}${id === p.color ? " (natural, free)" : ""}" aria-pressed="${(ds ? ds.c : p.color) === id}"></button>`).join("")}</div>
