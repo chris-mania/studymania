@@ -2759,9 +2759,14 @@ function bossLock() {
 const gameSrcKey = (id) => `sm-gamesrc-${id}`;
 // Smart start: if you've been doing the daily lessons (a quarter of the words learned, at least 4), play your
 // lesson words; if you mostly skip lessons and use Study & Games, play the whole set. Your own pick always wins.
+// It picks once (the first time you open Games for that class) and then stays put, so it never flips on its own.
 const gameSrc = (d) => {
+  const id = d.course.id, mine = store.get(gameSrcKey(id), null); if (mine) return mine;
+  const locked = store.get(`sm-gamesrc-auto-${id}`, null); if (locked) return locked;
   const words = d.cards.filter((k) => !isPair(k)), n = words.filter((k) => isLearned(d, k)).length;
-  return store.get(gameSrcKey(d.course.id), n >= Math.max(4, Math.ceil(words.length / 4)) ? "learned" : "all");
+  const auto = n >= Math.max(4, Math.ceil(words.length / 4)) ? "learned" : "all";
+  store.set(`sm-gamesrc-auto-${id}`, auto);
+  return auto;
 };
 // The red "Pick one" glow goes away once you choose, or after you've played 2 games in that class (you're happy with it).
 const gamesPlayedKey = (id) => `sm-games-played-${id}`;
