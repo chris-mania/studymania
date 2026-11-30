@@ -2757,7 +2757,13 @@ function bossLock() {
 // You pick per class on the Games page: "Only words I've learned" or "Every word in the class" (for people who
 // play games instead of daily lessons). Default: learned words, unless you've learned fewer than 4 so far.
 const gameSrcKey = (id) => `sm-gamesrc-${id}`;
-const gameSrc = (d) => { const n = d.cards.filter((k) => !isPair(k) && isLearned(d, k)).length; return store.get(gameSrcKey(d.course.id), n >= 4 ? "learned" : "all"); };
+// Smart start: if you've been doing the daily lessons (a quarter of the words learned, at least 4), play your
+// lesson words; if you mostly skip lessons and use Study & Games, play the whole set. Your own pick always wins.
+const gameSrc = (d) => {
+  const words = d.cards.filter((k) => !isPair(k)), n = words.filter((k) => isLearned(d, k)).length;
+  return store.get(gameSrcKey(d.course.id), n >= Math.max(4, Math.ceil(words.length / 4)) ? "learned" : "all");
+};
+const gamePicked = (key) => store.get(key, null) !== null; // has this person ever chosen? (until then, the box glows red)
 const learnedOnly = (d) => (gameSrc(d) === "all" ? { ...d, allCount: d.cards.length } : { ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length });
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
@@ -2772,19 +2778,20 @@ route(/^\/games\/([\w-]+)$/, async (id) => {
   app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
     <div>${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Games</div><h1 style="margin-top:4px">Learn it by playing</h1>
     <p class="muted">At the end, you pick which misses go on your missed words.</p></div>
-    <div class="card stack" style="gap:8px"><b style="font-size:15px">Words from</b>
-      <div class="seg wrap" role="group" aria-label="Words from">${[["learned", "Only words I've learned"], ["all", "Every word in the class"]].map(([v, l]) => `<button type="button" data-gs="${v}" aria-pressed="${gameSrc(raw) === v}">${l}</button>`).join("")}</div>
-      <p class="small muted" style="margin:0">${gameSrc(raw) === "all" ? `All ${plural(d.allCount, "word")}, even ones you haven't had a lesson on yet.` : `The ${plural(d.cards.length, "word")} you've learned so far. More join as you do lessons.`}</p></div>
-    <div class="card stack" style="gap:8px"><b style="font-size:15px">Which words?</b>
-      <div class="seg wrap" role="group" aria-label="Which words">${[["hard", "My hardest words first"], ["mix", "Every word, mixed"]].map(([v, l]) => `<button type="button" data-gw="${v}" aria-pressed="${store.get(gameWordsKey(id), "mix") === v}">${l}</button>`).join("")}</div>
-      <p class="small muted" style="margin:0" id="gw-note"></p></div>
+    ${(() => {
+      const src = gameSrc(raw), ord = store.get(gameWordsKey(id), "mix"), learnedN = d.allCount != null ? raw.cards.filter((k) => !isPair(k) && isLearned(raw, k)).length : 0, allN = raw.cards.filter((k) => !isPair(k)).length;
+      const opt = (attr, v, cur, title, small) => `<button type="button" class="gopt ${cur === v ? "on" : ""}" ${attr}="${v}" aria-pressed="${cur === v}"><i class="r" aria-hidden="true"></i><span>${title}<small>${small}</small></span></button>`;
+      const box = (key, q, inner) => `<div class="gbox ${gamePicked(key) ? "" : "need"}" role="group" aria-label="${q}">${gamePicked(key) ? "" : `<span class="gbadge">Pick one</span>`}<span class="gq">${q}</span>${inner}</div>`;
+      return `<div class="gset">
+        ${box(gameSrcKey(id), "📚 Which words?", opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "word")} I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${allN} words in this class, lesson or not`))}
+        ${box(gameWordsKey(id), "🎯 What first?", opt("data-gw", "hard", ord, "Hardest first", "missed & weak words") + opt("data-gw", "mix", ord, "Mixed", "a bit of everything"))}
+      </div>`;
+    })()}
     <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
       return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Learn 4+ words, or pick \"Every word\" above.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
   </div>`;
-  const note = () => { $("gw-note").textContent = store.get(gameWordsKey(id), "mix") === "hard" ? "Starts with words you missed and the ones you know least." : "Mostly weak words, mixed with all the rest, so you see every word over time."; };
   app.querySelectorAll("[data-gs]").forEach((b) => (b.onclick = () => { store.set(gameSrcKey(id), b.dataset.gs); render(); }));
-  app.querySelectorAll("[data-gw]").forEach((b) => (b.onclick = () => { store.set(gameWordsKey(id), b.dataset.gw); app.querySelectorAll("[data-gw]").forEach((x) => x.setAttribute("aria-pressed", x === b)); note(); }));
-  note();
+  app.querySelectorAll("[data-gw]").forEach((b) => (b.onclick = () => { store.set(gameWordsKey(id), b.dataset.gw); render(); }));
 });
 let GAME_TOK = null;
 route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {

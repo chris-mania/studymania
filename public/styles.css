@@ -1371,3 +1371,17 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .donego.rev{background:var(--rev);color:#1d1240}
 .sgbtn{background:linear-gradient(135deg,#8d5bd6,#4b98f7);color:#fff}
 .frow{flex-wrap:nowrap}.frow>.muted{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Games settings: two side-by-side boxes, each asks one question; a box you've never picked glows red */
+.gset{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gbox{position:relative;background:var(--surface);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;border:2px solid transparent}
+.gbox.need{border-color:#ff5c7a;box-shadow:0 0 0 4px rgba(255,92,122,.15);animation:gneed 2s ease-in-out infinite}
+@keyframes gneed{50%{box-shadow:0 0 0 6px rgba(255,92,122,.08)}}
+.gbadge{position:absolute;top:-9px;right:8px;background:#ff5c7a;color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:2px 7px}
+.gq{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+.gopt{display:flex;align-items:center;gap:8px;border:0;border-radius:11px;padding:8px;font:inherit;font-size:13px;font-weight:700;background:var(--raised);color:var(--fg);text-align:left;line-height:1.2;cursor:pointer}
+.gopt .r{width:18px;height:18px;border-radius:50%;border:2px solid var(--muted);flex:none;display:grid;place-items:center}
+.gopt.on{background:rgba(75,152,247,.16);outline:2px solid var(--accent)}.gopt.on .r{border-color:var(--accent)}
+.gopt.on .r::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.gopt small{display:block;font-weight:500;font-size:11px;color:var(--muted);margin-top:2px}
+@media (prefers-reduced-motion: reduce){.gbox.need{animation:none}}
