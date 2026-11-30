@@ -818,8 +818,8 @@ function petFill(s, p, mood) {
   const prop = !big || mood !== (idle === "admire" ? "happy" : "idle") ? ""
     : idle === "toy" ? (young ? `<i class="pprop duck" style="width:${Math.round(sz * 0.2)}px">${DUCK}</i>` : `<i class="pprop yoyo"></i>`)
     : idle === "think" ? `<i class="pprop think"><b></b><b></b><b></b></i>` : "";
-  const act = big && mood === "idle" && IN_SVG.has(idle) ? idle : "";
-  s.innerHTML = `<i class="pmove idle-${idle}">${petSVG(p, { size: sz, mood, act })}</i>${prop}`;
+  const act = big && mood === "idle" && IN_SVG.has(idle) ? idle : "", arm = big && mood === "idle" ? s.dataset.arm || "" : "";
+  s.innerHTML = `<i class="pmove idle-${idle}">${petSVG(p, { size: sz, mood, act, arm })}</i>${prop}`;
 }
 new MutationObserver(() => {
   const p = myPet();
@@ -833,7 +833,7 @@ new MutationObserver(() => {
   s.className = "sesspet" + (opts ? " onq" : card ? " oncard" : "") + ((opts || card) && young ? " young" : ""); s.setAttribute("aria-hidden", "true");
   s.dataset.idle = st === "egg" ? "float" : card ? "think" : opts ? pickIdle() : "float"; // reading a new word: thinking along with you
   const cam = opts && st !== "egg" ? cameoPick(opts) : null; // a friend's Maniac drops by (about once a lesson)
-  if (cam) s.dataset.idle = cam.duo.mine;
+  if (cam) { s.dataset.idle = cam.duo.mine; if (cam.duo.arm) s.dataset.arm = cam.duo.arm[1]; }
   const live = REACT && Date.now() < REACT.until; // a reaction still playing when the screen redraws
   petFill(s, p, live ? REACT.mood : "idle");
   s.classList.toggle("big", !!(live && REACT.big));
@@ -1413,25 +1413,28 @@ route(/^\/duel\/(new|play)\/([\w-]+)$/, async (mode, ref) => {
 // every body and age) plus whole-body moves, so they work for any pair of Maniacs.
 // move: how both Maniacs move together · enter: how the friend arrives · act/mine: what each one does.
 const DUOS = [
-  { k: "hi5", say: "high five! ✋", act: "wave", mine: "wave", move: "lean", enter: "slide" },
-  { k: "hug", say: "bestie hug 💛", act: "hearts", mine: "hearts", move: "lean", enter: "hop" },
-  { k: "dance", say: "dance break! ♪", act: "music", mine: "music", move: "dance", enter: "hop" },
-  { k: "snack", say: "want a bite? 🍗", act: "eat", mine: "admire", move: "float", enter: "slide" },
-  { k: "cheer", say: "you got this!", act: "stars", mine: "stars", move: "hop", enter: "drop" },
-  { k: "cozy", say: "study date ☕", act: "cocoa", mine: "cocoa", move: "sway", enter: "peek" },
-  { k: "bubbles", say: "pop pop! 🫧", act: "soap", mine: "bubble", move: "float", enter: "peek" },
-  { k: "nap", say: "5 more minutes… 💤", act: "nap", mine: "yawn", move: "sway", enter: "slide" },
-  { k: "flowers", say: "for you! 🌸", act: "flower", mine: "hearts", move: "lean", enter: "hop" },
-  { k: "icecream", say: "ice cream break! 🍦", act: "icecream", mine: "icecream", move: "float", enter: "slide" },
-  { k: "read", say: "what's this word? 📖", act: "read", mine: "read", move: "sway", enter: "peek" },
-  { k: "art", say: "look what I made! 🎨", act: "paint", mine: "stars", move: "float", enter: "slide" },
-  { k: "balloon", say: "balloon buddies 🎈", act: "balloon", mine: "balloon", move: "hop", enter: "drop" },
-  { k: "teddy", say: "group hug! 🧸", act: "teddy", mine: "teddy", move: "lean", enter: "peek" },
-  { k: "pinwheel", say: "whoosh! 🌀", act: "pinwheel", mine: "pinwheel", move: "dance", enter: "drop" },
+  // move: how they come together · arm: arms for friend (R reaches toward you) / you (L reaches toward them) · fx: what pops where they meet
+  { k: "hi5", say: "high five! ✋", act: "hearts", mine: "hearts", arm: ["hi5R", "hi5L"], move: "hi5", fx: "clap", enter: "slide" },
+  { k: "hug", say: "bestie hug 💛", act: "hearts", mine: "hearts", arm: ["hugR", "hugL"], move: "hug", fx: "hearts", enter: "hop" },
+  { k: "dance", say: "dance break! ♪", act: "music", mine: "music", move: "dance", fx: "notes", enter: "hop" },
+  { k: "snack", say: "want a bite? 🍗", act: "eat", mine: "admire", move: "give", enter: "slide" },
+  { k: "cheer", say: "jump high five!", act: "stars", mine: "stars", arm: ["hi5R", "hi5L"], move: "hop5", fx: "clap", enter: "drop" },
+  { k: "cozy", say: "study date ☕", act: "cocoa", mine: "cocoa", move: "nuzzle", fx: "heart", enter: "peek" },
+  { k: "bubbles", say: "pop pop! 🫧", act: "soap", mine: "bubble", move: "close", enter: "peek" },
+  { k: "nap", say: "5 more minutes… 💤", act: "nap", mine: "yawn", move: "rest", enter: "slide" },
+  { k: "flowers", say: "for you! 🌸", act: "flower", mine: "hearts", move: "give", fx: "hearts", enter: "hop" },
+  { k: "icecream", say: "ice cream break! 🍦", act: "icecream", mine: "icecream", move: "close", enter: "slide" },
+  { k: "read", say: "what's this word? 📖", act: "read", mine: "read", move: "close", enter: "peek" },
+  { k: "art", say: "look what I made! 🎨", act: "paint", mine: "stars", move: "give", enter: "slide" },
+  { k: "balloon", say: "balloon buddies 🎈", act: "balloon", mine: "balloon", move: "close", enter: "drop" },
+  { k: "teddy", say: "group hug! 🧸", act: "teddy", mine: "teddy", arm: ["hugR", "hugL"], move: "hug", fx: "hearts", enter: "peek" },
+  { k: "pinwheel", say: "whoosh! 🌀", act: "pinwheel", mine: "pinwheel", move: "close", enter: "drop" },
 ];
 const CAMEO = { hash: "", n: 0, at: 0, done: false };
 function cameoPick(host) {
-  if (CAMEO.hash !== location.hash) Object.assign(CAMEO, { hash: location.hash, n: 0, at: 2 + Math.floor(Math.random() * 4), done: false });
+  if (CAMEO.hash !== location.hash) { // new lesson: pick a random question (2nd–5th, never past the end) for the visit
+    Object.assign(CAMEO, { hash: location.hash, n: 0, at: 2 + Math.floor(Math.random() * 4), done: false });
+  }
   if (!host || !/^#\/s\//.test(location.hash)) return null;
   const every = store.get("sm-cameo-every", false); // testing only: a drop-in on every question
   if (CAMEO.done && !every) return null;
@@ -1447,13 +1450,40 @@ const DUO_CLS = DUOS.flatMap((d) => ["duo-" + d.k, "m-" + d.move]).concat("duo-m
 function friendCameo(host, mine, young, c) {
   const sz = Math.round(petSize(mine) * 0.8), d = c.duo;
   host.classList.add("duo");
-  host.querySelectorAll(".friendpet").forEach((x) => x.remove());
+  host.querySelectorAll(".friendpet, .duofx").forEach((x) => x.remove());
   const fs = document.createElement("span");
   fs.className = `friendpet${young ? " young" : ""} duo-${d.k} m-${d.move} e-${d.enter}`; fs.setAttribute("aria-hidden", "true");
   fs.style.width = fs.style.height = sz + "px";
-  fs.innerHTML = `<i class="pmove">${petSVG(c.f.pet, { size: sz, mood: "idle", act: d.act })}</i><b class="duo-say">${esc(d.say)}</b><em class="duo-name">@${esc(c.f.username)}</em>`;
+  fs.innerHTML = `<i class="pmove">${petSVG(c.f.pet, { size: sz, mood: "idle", act: d.act, arm: d.arm?.[0] })}</i><b class="duo-say">${esc(d.say)}</b><em class="duo-name">@${esc(c.f.username)}</em>`;
   host.prepend(fs); mine.classList.remove(...DUO_CLS); mine.classList.add("duo-me", "duo-" + d.k, "m-" + d.move);
-  setTimeout(() => { fs.classList.add("leave"); mine.classList.remove(...DUO_CLS); setTimeout(() => fs.remove(), 800); }, 6500);
+  // How far each one walks so they really touch: measured from where the two bodies actually are (layout, not animation).
+  const mw = mine.offsetWidth, fRight = fs.offsetLeft + sz * 0.82, mLeft = mine.offsetLeft + mw * 0.18, gap = mLeft - fRight;
+  const reach = d.arm && d.arm[0].startsWith("hi5") ? (sz + mw) * 0.04 : d.arm ? (sz + mw) * 0.09 : 0; // how far a raised paw sticks out past the body
+  const want = { hug: gap / 2 + 4, hi5: (gap - 2 * reach) / 2 + 5, hop5: (gap - 2 * reach) / 2 + 5, nuzzle: gap / 2 + 2, rest: gap / 2 + 4, give: gap / 2 - 6, close: gap / 2 - 8, dance: gap / 2 - 10 }[d.move] ?? 0;
+  let mx = Math.max(0, Math.round(want)) + "px";
+  if (d.arm && d.arm[0].startsWith("hi5")) setTimeout(() => {
+    // Both are standing still now (friend has arrived, they haven't walked yet): measure the real paws on screen
+    // and walk exactly far enough that they touch. The bump in the animation then smacks them together.
+    const pf = fs.querySelector(".parm circle"), pm = mine.querySelector(".parm circle");
+    if (!pf || !pm || !fs.isConnected) return;
+    const a = pf.getBoundingClientRect(), b2 = pm.getBoundingClientRect();
+    const apart = (b2.left + b2.width / 2) - (a.left + a.width / 2) - (a.width + b2.width) / 2 * 0.85;
+    const v = Math.max(0, Math.round(apart / 2)) + "px";
+    fs.style.setProperty("--mx", v); mine.style.setProperty("--mx", v);
+  }, 820);
+  fs.style.setProperty("--mx", mx); mine.style.setProperty("--mx", d.move === "give" ? "0px" : mx); // a giver walks all the way over
+  if (d.move === "give") fs.style.setProperty("--mx", Math.max(0, Math.round(gap - 14)) + "px");
+  if (d.fx) { // the pop where they meet: 💥 for high fives, hearts for hugs, notes for dancing
+    const fx = document.createElement("i"); fx.className = `duofx fx-${d.fx} m-${d.move}`; fx.setAttribute("aria-hidden", "true");
+    fx.style.left = Math.round((fRight + mLeft) / 2) + "px"; fx.style.top = Math.round(mine.offsetTop + mine.offsetHeight * 0.3) + "px";
+    fx.innerHTML = { clap: "<b>💥</b><b>✨</b>", hearts: "<b>💗</b><b>💕</b><b>💗</b>", heart: "<b>💛</b>", notes: "<b>♪</b><b>♫</b><b>♪</b>" }[d.fx];
+    host.appendChild(fx); setTimeout(() => fx.remove(), 6500);
+  }
+  setTimeout(() => {
+    fs.classList.add("leave"); mine.classList.remove(...DUO_CLS); mine.style.removeProperty("--mx");
+    if (mine.dataset.arm) { delete mine.dataset.arm; const p = myPet(); if (p && mine.isConnected) petFill(mine, p, "idle"); }
+    setTimeout(() => fs.remove(), 800);
+  }, 6500);
 }
 
 // ---------- leaderboard ----------
@@ -2143,6 +2173,7 @@ const COUNTS_AT = 0.8; // a quit round counts toward the streak once it's 80% do
 
 // ---------- lessons + reviews ----------
 route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/, async (id, kind, num) => {
+  CAMEO.hash = ""; // every lesson gets its own friend visit, even two lessons in a row in the same class
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   const T = todayStr();

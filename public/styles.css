@@ -1287,7 +1287,7 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .prompt.haspet.duo.pet-sm{padding-right:196px}
 .friendpet{position:absolute;bottom:-18px;right:88px;z-index:4;pointer-events:none;transform-origin:50% 100%;animation:fpIn .7s cubic-bezier(.2,.9,.3,1.2) both}
 .friendpet.young{right:108px;bottom:-20px}
-.friendpet .pmove{display:block;width:100%;height:100%}.friendpet svg{width:100%;height:100%;display:block;transform:scaleX(-1)}
+.friendpet .pmove{display:block;width:100%;height:100%}.friendpet svg{width:100%;height:100%;display:block} /* faces you, so props and arms reach toward your Maniac */
 .friendpet.leave{animation:fpOut .7s ease-in forwards}
 @keyframes fpIn{from{transform:translateX(-40px);opacity:0}}
 @keyframes fpOut{to{transform:translateX(-40px);opacity:0}}
@@ -1407,3 +1407,51 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .dp-vs{font:italic 900 26px/1 Barlow,sans-serif;color:#ffd24a;margin-bottom:46px}
 .dp-rec{font-size:14px;background:var(--raised);border-radius:99px;padding:5px 12px}
 @media (prefers-reduced-motion: reduce){.duelpop,.dp-card,.dp-win svg{animation:none !important}}
+
+/* ===== Friend drop-ins that really touch: both walk toward each other (translate), measured so they meet ===== */
+.friendpet.m-hug,.friendpet.m-nuzzle,.friendpet.m-rest,.friendpet.m-close,.friendpet.m-dance,.friendpet.m-give{animation-name:fpIn,dIn;animation-duration:.7s,6.5s;animation-timing-function:cubic-bezier(.2,.9,.3,1.2),ease-in-out;animation-fill-mode:both}
+.friendpet.e-hop.m-hug,.friendpet.e-hop.m-dance,.friendpet.e-hop.m-give{animation-name:fpHop,dIn;animation-duration:.9s,6.5s}
+.friendpet.e-peek.m-nuzzle,.friendpet.e-peek.m-close,.friendpet.e-peek.m-hug{animation-name:fpPeek,dIn;animation-duration:.9s,6.5s}
+.friendpet.e-drop.m-close{animation-name:fpDrop,dIn;animation-duration:.8s,6.5s}
+.sesspet.duo-me.m-hug,.sesspet.duo-me.m-nuzzle,.sesspet.duo-me.m-rest,.sesspet.duo-me.m-close,.sesspet.duo-me.m-dance{animation:dInMe 6.5s ease-in-out both}
+@keyframes dIn{0%,14%{translate:0 0}28%,82%{translate:var(--mx) 0}94%,100%{translate:0 0}}
+@keyframes dInMe{0%,14%{translate:0 0}28%,82%{translate:calc(var(--mx) * -1) 0}94%,100%{translate:0 0}}
+/* high five: walk in, smack paws twice */
+.friendpet.m-hi5,.friendpet.m-hop5{animation-name:fpIn,dHi5;animation-duration:.7s,6.5s;animation-timing-function:ease-out,ease-in-out;animation-fill-mode:both}
+.friendpet.e-drop.m-hop5{animation-name:fpDrop,dHi5}
+.sesspet.duo-me.m-hi5,.sesspet.duo-me.m-hop5{animation:dHi5Me 6.5s ease-in-out both}
+@keyframes dHi5{0%,14%{translate:0 0}26%{translate:var(--mx) 0}31%{translate:calc(var(--mx) + 5px) 0}36%,46%{translate:var(--mx) 0}51%{translate:calc(var(--mx) + 5px) 0}56%,80%{translate:var(--mx) 0}94%,100%{translate:0 0}}
+@keyframes dHi5Me{0%,14%{translate:0 0}26%{translate:calc(var(--mx) * -1) 0}31%{translate:calc(var(--mx) * -1 - 5px) 0}36%,46%{translate:calc(var(--mx) * -1) 0}51%{translate:calc(var(--mx) * -1 - 5px) 0}56%,80%{translate:calc(var(--mx) * -1) 0}94%,100%{translate:0 0}}
+/* jump high five: hop, slap at the top */
+.friendpet.m-hop5 .pmove,.sesspet.m-hop5 .pmove{animation:dHop5 6.5s ease-in-out both}
+@keyframes dHop5{0%,24%,36%,45%,57%,100%{transform:translateY(0)}31%,51%{transform:translateY(-12px)}}
+.friendpet.m-hi5 .pmove{animation:dTiltR 6.5s ease-in-out both}.sesspet.m-hi5 .pmove{animation:dTiltL 6.5s ease-in-out both}
+@keyframes dTiltR{0%,24%,36%,46%,56%,100%{transform:rotate(0)}31%,51%{transform:rotate(6deg)}}
+@keyframes dTiltL{0%,24%,36%,46%,56%,100%{transform:rotate(0)}31%,51%{transform:rotate(-6deg)}}
+/* hug: lean in and squeeze */
+.friendpet.m-hug .pmove{animation:dHugR 6.5s ease-in-out both}.sesspet.m-hug .pmove{animation:dHugL 6.5s ease-in-out both}
+@keyframes dHugR{0%,26%,84%,100%{transform:rotate(0) scale(1)}34%,76%{transform:rotate(7deg) scale(1.03,.97)}55%{transform:rotate(4deg) scale(1.05,.95)}}
+@keyframes dHugL{0%,26%,84%,100%{transform:rotate(0) scale(1)}34%,76%{transform:rotate(-7deg) scale(1.03,.97)}55%{transform:rotate(-4deg) scale(1.05,.95)}}
+/* cozy: shoulders touch, sway together */
+.friendpet.m-nuzzle .pmove,.sesspet.m-nuzzle .pmove{animation:dSway2 6.5s ease-in-out both}
+@keyframes dSway2{0%,26%,90%,100%{transform:rotate(0)}40%,70%{transform:rotate(4deg)}55%{transform:rotate(-2deg)}}
+/* nap: friend rests its head on yours */
+.friendpet.m-rest .pmove{animation:dRest 6.5s ease-in-out both}
+@keyframes dRest{0%,26%,86%,100%{transform:rotate(0)}36%,78%{transform:rotate(14deg) translateY(2px)}}
+/* dance: bounce together, facing each other */
+.friendpet.m-dance .pmove{animation:dDance 1.4s ease-in-out infinite}.sesspet.m-dance .pmove{animation:dDance 1.4s ease-in-out infinite}
+/* give: friend walks right up and holds it out */
+.friendpet.m-give .pmove{animation:dGive 6.5s ease-in-out both}
+@keyframes dGive{0%,26%,84%,100%{transform:rotate(0)}34%,76%{transform:rotate(5deg)}}
+.friendpet.m-close .pmove,.sesspet.m-close .pmove{animation:iFloat 5s ease-in-out infinite}
+/* the pop where they meet */
+.duofx{position:absolute;z-index:5;width:0;height:0;font-style:normal;pointer-events:none}
+.duofx b{position:absolute;left:-10px;top:-10px;font-size:20px;line-height:1;opacity:0}
+.fx-clap b:first-child{animation:fxClap 6.5s ease-out both}.fx-clap b:last-child{animation:fxClap2 6.5s ease-out both;font-size:16px;left:6px;top:-18px}
+@keyframes fxClap{0%,29%{opacity:0;transform:scale(.3)}31%{opacity:1;transform:scale(1.4)}38%{opacity:0;transform:scale(1)}49%{opacity:0;transform:scale(.3)}51%{opacity:1;transform:scale(1.4)}58%,100%{opacity:0;transform:scale(1)}}
+@keyframes fxClap2{0%,30%{opacity:0}33%{opacity:1;transform:translateY(-6px)}42%{opacity:0;transform:translateY(-14px)}50%{opacity:0;transform:translateY(0)}53%{opacity:1;transform:translateY(-6px)}62%,100%{opacity:0;transform:translateY(-14px)}}
+.fx-hearts b,.fx-notes b,.fx-heart b{animation:fxRise 2.4s ease-out infinite;animation-delay:1.9s}
+.fx-hearts b:nth-child(2),.fx-notes b:nth-child(2){left:6px;animation-delay:2.6s}.fx-hearts b:nth-child(3),.fx-notes b:nth-child(3){left:-22px;animation-delay:3.3s}
+.fx-notes b{color:#8d5bd6;font-weight:900}
+@keyframes fxRise{0%{opacity:0;transform:translateY(6px) scale(.6)}20%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-34px) scale(1)}}
+@media (prefers-reduced-motion: reduce){.duofx b{animation:none !important;opacity:1}}

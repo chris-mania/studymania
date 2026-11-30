@@ -4,7 +4,7 @@
 // ---------- looks you're born with ----------
 export const SPECIES = ["fuzz", "jelly", "sticker", "puff"];
 export const SPECIES_NAME = { fuzz: "Fuzzball", jelly: "Jelly", sticker: "Sticker", puff: "Puff" };
-export const SKINS = ["#7fd6bb", "#ffc94d", "#8bd8ff", "#e8e4ff", "#ffc6a8", "#f7e27a", "#c9b6ff", "#ffb3c7", "#a8e6a1", "#b5e3ff", "#f4b37a", "#d6f5c9"];
+export const SKINS = ["#7fd6bb", "#ffc94d", "#8bd8ff", "#e8e4ff", "#ffc6a8", "#f7e27a", "#c9b6ff", "#ffb3c7", "#a8e6a1", "#b5e3ff", "#f4b37a", "#d6f5c9", "#ff9e94"]; // all light & bright so the face always shows (no dark colors); last = light coral red
 export const EYES = ["#8a5a2b", "#3a8f5c", "#4b6fd6", "#6b4bc4", "#c07a1c", "#2f6e8f", "#b03a5b", "#555b66"];
 export const HAIR_COLORS = [
   ["black", "Black", "#2b2b33"], ["brown", "Brown", "#6b4423"], ["blonde", "Blonde", "#f2c94c"], ["red", "Red", "#c0392b"],
@@ -363,6 +363,18 @@ function actParts(act, g, eye) {
   }
   return {};
 }
+// Arms for friend drop-ins: reach out to the side (hug) or up (high five). R = reaching right, L = reaching left.
+// Drawn in the Maniac's own body color and coordinates, so they fit every body type and age.
+function armSVG(kind, g, skin) {
+  const [a, b] = g.ex, y = g.eyeY, m = g.mouthY, R = kind.endsWith("R");
+  const fx = (x) => (R ? x : 120 - x); // mirror for the left side
+  const x0 = R ? b : 120 - a; // the eye on that side, mirrored into "right side" terms
+  let d, paw;
+  if (kind.startsWith("hug")) { d = `M${fx(x0 + 12)} ${m + 14} Q${fx(x0 + 26)} ${m + 16} ${fx(x0 + 34)} ${m + 6}`; paw = [fx(x0 + 34), m + 6]; }
+  else { d = `M${fx(x0 + 12)} ${m + 10} Q${fx(x0 + 26)} ${m + 6} ${fx(x0 + 28)} ${y - 8}`; paw = [fx(x0 + 28), y - 8]; }
+  return `<g class="parm"><path d="${d}" fill="none" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${skin}" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="${paw[0]}" cy="${paw[1]}" r="6.2" fill="${skin}" stroke="${INK}" stroke-width="1.6"/></g>`;
+}
 function mouthSVG(g, mood) {
   const y = g.mouthY;
   if (mood === "happy") return `<path d="M47 ${y - 4} Q60 ${y + 18} 73 ${y - 4} Z" fill="${INK}"/><ellipse cx="60" cy="${y + 3.8}" rx="4.6" ry="2.2" fill="#ff7eb6"/>`; // a little tongue tucked inside (not a lip)
@@ -556,7 +568,7 @@ export function petSVG(p, opts = {}) {
   const inner = `${hideHair ? "" : mv(hp.back)}${armsBehind}${bodySVG(sp, p.skin)}${jellyCap}${top}${cheeks}${blank ? "" : act.eyes || eyesSVG(sp, g, p.eye, mood, elder)}${blank || (elder && mood === "idle" && !act.mouth) ? "" : act.mouth || mouthSVG(g, mood)}${blank || act.mouth ? "" : elderBits}${hideHair ? "" : mv(hp.front)}
     ${glassesId && mood !== "sleep" ? (sp === "sticker" // Sticker's head is narrower: glasses arms and straps stop at its edges instead of sticking out
       ? `<defs><clipPath id="gc${id}"><rect x="27" y="0" width="66" height="120"/></clipPath></defs><g clip-path="url(#gc${id})" style="transform-box:view-box"><g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g></g>`
-      : `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>`) : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${hurtBits}`;
+      : `<g transform="translate(${(g.ex[0] - 47)} ${eyeDy})">${glassesSVG(glassesId)}</g>`) : ""}${hat ? mv(hatSVG(hat)) : ""}${opts.act === "butterfly" ? butterflyTop : act.front || ""}${!blank && opts.arm ? armSVG(opts.arm, g, p.skin) : ""}${hurtBits}`;
   const scale = { baby: 0.6, kid: 0.74, teen: 0.88 }[stage] || 1;
   const moveCls = mood === "happy" ? "p-jump" : mood === "yikes" ? "p-shiver" : mood === "sleep" ? "p-breathe" : `p-${sp}${elder ? " p-slow" : ""}`;
   const extras = (mood === "yikes" ? `<path class="p-drop" d="M98 46 Q104 56 98 60 Q92 56 98 46 Z" fill="#9cc8f5"/>` : "")
