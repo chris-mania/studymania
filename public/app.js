@@ -1082,6 +1082,8 @@ function loadSocial() {
   return (socP ||= api("/social").then((r) => { SOC = r; drawBanners(); return r; }).catch(() => SOC).finally(() => { socP = null; }));
 }
 const inPlay = () => /^#\/(s|exam|game|duel|cram|study)\//.test(location.hash) || location.hash === "#/add";
+// A duel you sent that your friend hasn't played yet (read-only: never changes the duel itself).
+const sentDuel = (fid) => (SOC?.duels?.waiting || []).find((d) => d.other?.id === fid);
 const timeLeft = (ms) => { const h = Math.max(0, Math.round((ms - Date.now()) / 36e5)); return h >= 24 ? `${plural(Math.ceil(h / 24), "day")} left` : `${plural(Math.max(1, h), "hour")} left`; };
 const petOrWave = (pet, size) => (pet ? petSVG(pet, { size, anim: false }) : `<span style="font-size:${Math.round(size * 0.6)}px">👋</span>`);
 function confirmSheet(title, body, yes, { danger } = {}) {
@@ -1143,7 +1145,8 @@ async function homeSocial() {
       : `⚔️ ${res.result === "win" ? "You beat" : res.result === "tie" ? "You tied with" : "You lost to"} <b>@${esc(res.other.username)}</b> · ${fmt(res.my_score)} to ${fmt(res.their_score)} · +${res.result === "win" ? 100 : res.result === "tie" ? 60 : 25} 🪙`;
     card = `<section class="card duelres ${res.result || ""}"><span class="mail-pet sm">${petOrWave(res.other.pet, 56)}</span><div class="grow">${t}</div><div class="row" style="gap:6px">${res.other.id && res.status !== "declined" ? `<a class="btn sm" href="#/duel/new/${res.other.id}">Rematch</a>` : ""}<button class="btn sm primary" id="res-ok">OK</button></div></section>`;
   }
-  box.innerHTML = card + fr;
+  const pend = r.duels.waiting.map((d) => `<a class="duelpend" href="#/friends">⚔️ Duel pending · waiting for <b>@${esc(d.other.username)}</b> to play <span>· ${timeLeft(d.expires)}</span></a>`).join("");
+  box.innerHTML = pend + card + fr;
   const seen = async () => { await api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {}); SOC.messages.shift(); homeSocial(); };
   if ($("mail-ok")) $("mail-ok").onclick = seen;
   if ($("mail-wear")) $("mail-wear").onclick = () => api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {});
@@ -1171,8 +1174,8 @@ route(/^\/friends$/, async () => {
     const l = look(f, big ? 150 : 96);
     return `<section class="fcard ${big ? "big" : ""}"><button type="button" class="fc-stage" data-f="${i}" aria-label="@${esc(f.username)}">
         <span class="fc-art">${l.art}</span><span class="fc-floor" aria-hidden="true"></span><span class="fc-more" aria-hidden="true">⋯</span>${f.coins_today ? `<span class="fc-coin">🪙 +${f.coins_today} today</span>` : ""}</button>
-      <div class="fc-info"><b class="fc-name">@${esc(f.username)}</b><span class="muted small">${l.sub}</span><span class="fc-rec">${rec(f)}</span></div>
-      <div class="fc-acts"><a class="btn primary sm" href="#/duel/new/${f.id}">⚔️ Duel</a><button class="btn sm" data-fm="${i}" aria-label="Message">💌${big ? " Message" : ""}</button><button class="btn sm" data-fg="${i}" aria-label="Send a fit">🎁${big ? " Gift" : ""}</button></div></section>`;
+      <div class="fc-info"><b class="fc-name">@${esc(f.username)}</b><span class="muted small">${l.sub}</span><span class="fc-rec">${rec(f)}</span>${sentDuel(f.id) ? `<span class="fc-pend">⏳ Duel sent · @${esc(f.username)} hasn't played yet · ${timeLeft(sentDuel(f.id).expires)}</span>` : ""}</div>
+      <div class="fc-acts">${sentDuel(f.id) ? `<span class="btn sm primary is-off" aria-disabled="true">⏳ Duel sent</span>` : `<a class="btn primary sm" href="#/duel/new/${f.id}">⚔️ Duel</a>`}<button class="btn sm" data-fm="${i}" aria-label="Message">💌${big ? " Message" : ""}</button><button class="btn sm" data-fg="${i}" aria-label="Send a fit">🎁${big ? " Gift" : ""}</button></div></section>`;
   };
   const codeCard = has
     ? `<section class="card stack fsmall"><b>Add more friends</b><div class="fs-code"><span class="muted small">Your code</span><b>${esc(r.code || "…")}</b><button class="btn sm ghost" id="fc-copy">Copy</button><button class="btn sm" id="fc-share">Share</button></div>
@@ -1218,7 +1221,7 @@ function friendSheet(f) {
   const r = f.record, any = r.w + r.l + r.t;
   const el = sheet(`<div class="stack" style="align-items:center;text-align:center;gap:8px"><div>${petOrWave(f.pet, 120)}</div><h2 style="margin:0">@${esc(f.username)}</h2>
     <p class="muted small" style="margin:0">${any ? `Duel record: <b>you ${r.w} – ${r.l} @${esc(f.username)}</b>${r.t ? ` · ${plural(r.t, "tie")}` : ""}` : "No duels yet. Be the first!"}</p></div>
-    <div class="stack" style="gap:8px;margin-top:12px"><a class="btn primary block" href="#/duel/new/${f.id}">⚔️ Send a duel</a><button class="btn block" id="fs-msg">💌 Send a message</button><button class="btn block" id="fs-gift">🎁 Send a fit</button>
+    <div class="stack" style="gap:8px;margin-top:12px">${sentDuel(f.id) ? `<div class="notice small" style="text-align:center">⏳ Duel sent. Waiting for @${esc(f.username)} to play · ${timeLeft(sentDuel(f.id).expires)}</div>` : `<a class="btn primary block" href="#/duel/new/${f.id}">⚔️ Send a duel</a>`}<button class="btn block" id="fs-msg">💌 Send a message</button><button class="btn block" id="fs-gift">🎁 Send a fit</button>
     <button class="btn ghost block" id="fs-rm" style="color:var(--bad)">Remove friend</button></div>`);
   el.querySelector("#fs-msg").onclick = () => { el.remove(); msgSheet(f); };
   el.querySelector("#fs-gift").onclick = () => { el.remove(); giftSheet(f); };
@@ -1308,6 +1311,10 @@ route(/^\/duel\/(new|play)\/([\w-]+)$/, async (mode, ref) => {
   const friend = mode === "new" ? r?.friends.find((f) => f.id === ref) : duel?.other;
   if (!friend || (mode === "play" && !duel)) { toast(mode === "play" ? "That duel isn't open anymore." : "You can only duel friends."); return go("/friends"); }
   const here = location.hash;
+  if (mode === "new" && sentDuel(friend.id)) {
+    app.innerHTML = `${topbar("/friends", { stats: false })}<div class="stack"><div class="card stack" style="text-align:center;gap:8px"><b>⏳ Your duel is on its way</b><span class="muted">You already sent @${esc(friend.username)} a duel. Waiting for them to play · ${timeLeft(sentDuel(friend.id).expires)}. You can send a new one once it's done.</span><a class="btn primary" href="#/friends">Back to friends</a></div></div>`;
+    return;
+  }
   const usable = ME.courses.filter((c) => !c.archived && (c.learned || 0) >= 4);
   const head = `<div class="duelhead"><div class="dside">${petOrWave(myPet()?.species ? myPet() : null, 84)}<b>You</b></div><span class="vs">VS</span><div class="dside them">${petOrWave(friend.pet, 84)}<b>@${esc(friend.username)}</b></div></div>`;
   if (!usable.length) {

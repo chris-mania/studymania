@@ -1358,3 +1358,8 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .sess:has(.cele.fin) .footbtn{gap:8px}
 @media (max-height:720px){.cele.fin .cele-pet svg{width:72px;height:72px}.cele.fin{gap:8px}.cele.fin h1{font-size:24px}}
 .cele.fin .tiles .tile{padding:10px 4px}.cele.fin .todaybox>div{padding-top:10px;padding-bottom:10px}
+
+.duelpend{display:block;text-align:center;font-size:12px;color:var(--muted);background:var(--surface);border-radius:99px;padding:6px 12px;text-decoration:none;align-self:center}
+.duelpend b{color:var(--fg)}.duelpend span{opacity:.8}
+.fc-pend{font-size:12px;color:#f2c94c;margin-top:4px}
+.btn.is-off{opacity:.55;pointer-events:none}
