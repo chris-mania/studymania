@@ -2,7 +2,7 @@
 import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
-import { MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
+import { THANKS, THANKS_GIFT, MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
 import { tintAuto, DYE_PRICE, DYE_HOLD, dyeState, HAIR_COLORS, ACTS, tintOf, tintParts, TINTABLE, TINT_COLORS, mouthAt, petSVG, emblemSVG, rankOf, allRanks, ITEMS, item, owns, inSeason, stageOf, nextStage, SPECIES_NAME, FREEZE_MAX, TIERS, TOP_XP } from "./pet.mjs";
 
 // ---------- helpers ----------
@@ -1107,8 +1107,29 @@ async function declineDuel(d) {
   try { await api("/duel/decline", { method: "POST", body: { id: d.id } }); } catch (e) { toast(e.message); }
   await loadSocial();
 }
+// When a duel you're in finishes, a big pop-up shows the result once: win/lose, both scores, your record together.
+const duelShown = new Set();
+function duelPopup() {
+  if (!SOC || GUEST || inPlay() || document.querySelector(".duelpop")) return;
+  const res = SOC.duels.results.find((d) => d.status === "done" && !duelShown.has(d.id)); if (!res) return;
+  duelShown.add(res.id);
+  const f = SOC.friends.find((x) => x.id === res.other.id), rec = f?.record, win = res.result === "win", tie = res.result === "tie";
+  const coins = win ? DUEL.WIN : tie ? DUEL.TIE : DUEL.LOSE, me = myPet()?.species ? myPet() : null;
+  const el = document.createElement("div"); el.className = `duelpop ${res.result}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Duel result");
+  el.innerHTML = `<div class="dp-card"><span class="dp-kick">⚔️ Duel with @${esc(res.other.username)}</span>
+    <h2>${win ? "You won! 🏆" : tie ? "It's a tie! 🤝" : `@${esc(res.other.username)} won this one`}</h2>
+    <div class="dp-pets"><div class="${win || tie ? "dp-win" : "dp-lose"}">${petOrWave(me, 90)}<b>${fmt(res.my_score)}</b><span>you</span></div><span class="dp-vs">VS</span><div class="them ${!win || tie ? "dp-win" : "dp-lose"}">${petOrWave(res.other.pet, 90)}<b>${fmt(res.their_score)}</b><span>@${esc(res.other.username)}</span></div></div>
+    <p class="muted" style="margin:0">${res.my_right ?? "?"}/${DUEL.N} right · +🪙 ${coins}${!win && !tie ? " for playing" : ""}</p>
+    ${rec ? `<span class="dp-rec">Your record: <b>you ${rec.w} – ${rec.l} @${esc(res.other.username)}</b>${rec.t ? ` · ${plural(rec.t, "tie")}` : ""}</span>` : ""}
+    <div class="row" style="gap:8px;justify-content:center"><a class="btn" href="#/duel/new/${res.other.id}" id="dp-re">⚔️ Rematch</a><button class="btn primary" id="dp-ok">${win ? "Let's go!" : "OK"}</button></div></div>`;
+  document.body.appendChild(el);
+  if (win) { confetti(1); chime("win"); } else chime("good");
+  const close = () => { el.remove(); api("/duel/seen", { method: "POST", body: { id: res.id } }).catch(() => {}); SOC.duels.results = SOC.duels.results.filter((x) => x.id !== res.id); if ($("soc-home")) homeSocial(false); };
+  el.querySelector("#dp-ok").onclick = close; el.querySelector("#dp-re").onclick = close;
+}
 // Friend requests and duels wait at the top of the screen until you answer (× hides one until you open the app again).
 function drawBanners() {
+  setTimeout(duelPopup, 0);
   let box = $("sbanners");
   if (!box) { box = document.createElement("div"); box.id = "sbanners"; document.body.appendChild(box); }
   if (!SOC || GUEST || inPlay()) { box.innerHTML = ""; return; }
@@ -1129,17 +1150,18 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === "visible" && !inPlay()) loadSocial(); }, 90000);
 
 // Home: messages and gifts arrive with the friend's Maniac and a speech bubble; duel results; today's friend coins.
-async function homeSocial() {
+async function homeSocial(fetchNew = true) {
   const box = $("soc-home"); if (!box || GUEST) return;
-  const r = await loadSocial(); if (!r || !$("soc-home")) return;
+  const r = fetchNew ? await loadSocial() : SOC; if (!r || !$("soc-home")) return;
   const m = r.messages[0], res = r.duels.results[0];
   const fr = `<a class="frow" href="#/friends"><span>👥 Friends${r.friends.length ? ` · ${r.friends.length}` : ""}</span>${r.coins_today ? `<span class="pill gold">🪙 +${fmt(r.coins_today)} from friends today</span>` : r.friends.length ? "" : `<span class="muted small">Add friends to duel and send gifts</span>`}${r.incoming.length ? `<span class="pill acc">${r.incoming.length} new</span>` : ""}<span aria-hidden="true">›</span></a>`;
   let card = "";
   if (m) {
     const it = m.kind === "gift" ? item(m.item) : null;
-    card = `<section class="card mailcard"><div class="mail-pet">${petOrWave(m.from.pet, 96)}</div>
+    const isThanks = m.kind === "msg" && [msgText(THANKS), msgText(THANKS_GIFT)].includes(m.text); // no thanking a thank-you
+    card = `<section class="card mailcard"><button class="mail-x" id="mail-x" aria-label="Close without replying">×</button><div class="mail-pet">${petOrWave(m.from.pet, 96)}</div>
       <div class="bubble">${it ? `🎁 I got you the <b>${esc(it.name)}</b>! It's in your locker.` : esc(m.text)}<span class="muted small">@${esc(m.from.username)}${r.messages.length > 1 ? ` · ${r.messages.length - 1} more` : ""}</span></div>
-      <div class="row" style="gap:8px">${it ? `<a class="btn sm" href="#/locker" id="mail-wear">Wear it</a>` : ""}<button class="btn sm" id="mail-reply">💌 Reply</button><button class="btn sm primary" id="mail-ok">${r.messages.length > 1 ? "Next" : "Aww, thanks"}</button></div></section>`;
+      <div class="row" style="gap:8px">${it ? `<a class="btn sm" href="#/locker" id="mail-wear">Wear it</a>` : ""}<button class="btn sm" id="mail-reply">💌 Reply</button><button class="btn sm primary" id="mail-ok">${isThanks ? "💛 Yay" : "💛 Aww, thanks"}</button></div></section>`;
   } else if (res) {
     const t = res.status === "expired" ? `⏳ Your duel with <b>@${esc(res.other.username)}</b> ran out of time.` : res.status === "declined" ? `@${esc(res.other.username)} passed on your duel this time.`
       : `⚔️ ${res.result === "win" ? "You beat" : res.result === "tie" ? "You tied with" : "You lost to"} <b>@${esc(res.other.username)}</b> · ${fmt(res.my_score)} to ${fmt(res.their_score)} · +${res.result === "win" ? 100 : res.result === "tie" ? 60 : 25} 🪙`;
@@ -1147,11 +1169,18 @@ async function homeSocial() {
   }
   const pend = r.duels.waiting.map((d) => `<a class="duelpend" href="#/friends">⚔️ Duel pending · waiting for <b>@${esc(d.other.username)}</b> to play <span>· ${timeLeft(d.expires)}</span></a>`).join("");
   box.innerHTML = pend + card + fr;
-  const seen = async () => { await api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {}); SOC.messages.shift(); homeSocial(); };
-  if ($("mail-ok")) $("mail-ok").onclick = seen;
+  // Instant: the card goes away (or the next message shows) right on tap; the server catches up in the background.
+  const seen = () => { SOC.messages = SOC.messages.filter((x) => x.id !== m.id); api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {}); homeSocial(false); };
+  if ($("mail-x")) $("mail-x").onclick = seen;
+  if ($("mail-ok")) $("mail-ok").onclick = () => {
+    const thanks = m.kind === "gift" ? THANKS_GIFT : THANKS, isThanks = [msgText(THANKS), msgText(THANKS_GIFT)].includes(m.text);
+    seen(); buzz(10);
+    if (isThanks || !r.friends.some((x) => x.id === m.from.id)) return;
+    api("/friends/message", { method: "POST", body: { to: m.from.id, msg: thanks } }).then(() => toast(`💛 Sent @${m.from.username} a thank-you`)).catch(() => {});
+  };
   if ($("mail-wear")) $("mail-wear").onclick = () => api("/social/seen", { method: "POST", body: { ids: [m.id] } }).catch(() => {});
   if ($("mail-reply")) $("mail-reply").onclick = () => { const f = r.friends.find((x) => x.id === m.from.id); seen(); if (f) msgSheet(f); };
-  if ($("res-ok")) $("res-ok").onclick = async () => { await api("/duel/seen", { method: "POST", body: { id: res.id } }).catch(() => {}); SOC.duels.results.shift(); homeSocial(); };
+  if ($("res-ok")) $("res-ok").onclick = () => { api("/duel/seen", { method: "POST", body: { id: res.id } }).catch(() => {}); SOC.duels.results = SOC.duels.results.filter((x) => x.id !== res.id); homeSocial(false); };
 }
 
 route(/^\/friends$/, async () => {

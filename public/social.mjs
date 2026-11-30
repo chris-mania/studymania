@@ -8,7 +8,9 @@ export const MSGS = [
   "Ready for a duel? ⚔️", "{pet} and my Maniac are besties 💛", "You're smarter than you think 🧠", "Sending good vibes ✨",
   "GG on that duel 🤝", "You're on fire this week 🔥", "Hope your exam goes great 🍀", "Give {pet} a hug for me 🫂",
   "Rematch? 😤", "Thank you for the gift! 🎁", "Happy holidays! 🎄", "Sleep well, study tomorrow 🌙",
+  "Aww, thank you! 💛",
 ];
+export const THANKS = MSGS.indexOf("Aww, thank you! 💛"), THANKS_GIFT = MSGS.indexOf("Thank you for the gift! 🎁");
 export const msgText = (i, petName) => String(MSGS[i] || "").replace(/\{pet\}/g, petName || "your Maniac");
 export const msgNeedsPet = (i) => String(MSGS[i] || "").includes("{pet}");
 

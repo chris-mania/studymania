@@ -1385,3 +1385,25 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .gopt.on .r::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--accent)}
 .gopt small{display:block;font-weight:500;font-size:11px;color:var(--muted);margin-top:2px}
 @media (prefers-reduced-motion: reduce){.gbox.need{animation:none}}
+
+.mailcard{position:relative}
+.mail-x{position:absolute;top:6px;right:8px;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;padding:4px 6px;cursor:pointer}
+/* Duel result pop-up */
+.duelpop{position:fixed;inset:0;z-index:70;background:rgba(8,10,16,.72);display:grid;place-items:center;padding:16px;animation:dpFade .25s ease-out}
+@keyframes dpFade{from{opacity:0}}
+.dp-card{width:100%;max-width:380px;background:var(--surface);border-radius:24px;padding:20px 16px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;border:2px solid var(--line);animation:dpPop .45s cubic-bezier(.3,1.5,.5,1)}
+.duelpop.win .dp-card{border-color:#f2c94c;box-shadow:0 0 40px rgba(242,201,76,.25)}
+@keyframes dpPop{from{transform:scale(.85);opacity:0}}
+.dp-kick{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.5px}
+.dp-card h2{margin:0;font-size:26px}
+.dp-pets{display:flex;align-items:flex-end;justify-content:center;gap:10px}
+.dp-pets>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.dp-pets>div b{font:italic 900 32px/1 Barlow,sans-serif}.dp-pets>div span{font-size:12px;color:var(--muted)}
+.dp-pets .them svg{transform:scaleX(-1)}
+.dp-win b{color:#f2c94c}.dp-win svg{animation:dpHop 1.2s ease-in-out infinite;transform-origin:50% 100%}.dp-pets .them.dp-win svg{animation-name:dpHopM}
+.dp-lose{opacity:.7}
+@keyframes dpHop{0%,100%{transform:translateY(0)}40%{transform:translateY(-8px)}}
+@keyframes dpHopM{0%,100%{transform:scaleX(-1) translateY(0)}40%{transform:scaleX(-1) translateY(-8px)}}
+.dp-vs{font:italic 900 26px/1 Barlow,sans-serif;color:#ffd24a;margin-bottom:46px}
+.dp-rec{font-size:14px;background:var(--raised);border-radius:99px;padding:5px 12px}
+@media (prefers-reduced-motion: reduce){.duelpop,.dp-card,.dp-win svg{animation:none !important}}
