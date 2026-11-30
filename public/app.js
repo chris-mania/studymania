@@ -218,9 +218,27 @@ async function render() {
 }
 const go = (h) => { if (location.hash === "#" + h) render(); else location.hash = h; };
 window.addEventListener("hashchange", render);
+// Can't reach the server: say what to do (home-screen app vs browser), keep progress worries away, and retry by itself.
+let offTimer = null;
 function offlineView(e) {
-  app.innerHTML = `<div class="cele"><div class="big-emoji">📡</div><h2>Can't reach Study Mania</h2><p class="muted">${esc(e.message)}</p><button class="btn primary" id="retry">Try again</button></div>`;
-  $("retry").onclick = render;
+  clearInterval(offTimer);
+  const homeApp = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches, offline = navigator.onLine === false;
+  const steps = offline
+    ? [`Check your Wi-Fi or data. Your phone looks offline.`, homeApp ? "Then close the app and open it again." : "Then refresh this page."]
+    : homeApp
+      ? ["Close the app all the way (swipe it up and away), then open it again.", "Still stuck? Open <b>studymania.app</b> in Safari (or your browser) and sign in there."]
+      : ["Refresh this page.", "Still stuck? Close this tab, open <b>studymania.app</b> again and sign in."];
+  app.innerHTML = `<div class="cele offline"><div class="big-emoji">📡</div><h2>Can't reach Study Mania</h2>
+    <p class="muted" style="margin:0">${offline ? "You're offline right now." : "We'll be back shortly."} Your progress and streak are saved.</p>
+    <ol class="offsteps">${steps.map((t) => `<li>${t}</li>`).join("")}</ol>
+    <button class="btn primary" id="retry">Try again</button><span class="muted small" id="retry-in"></span></div>`;
+  $("retry").onclick = () => { clearInterval(offTimer); render(); };
+  let n = 10; // try again by itself every 10 seconds
+  offTimer = setInterval(() => {
+    if (!$("retry-in")) return clearInterval(offTimer);
+    if (--n <= 0) { clearInterval(offTimer); render(); return; }
+    $("retry-in").textContent = `Trying again in ${n}s…`;
+  }, 1000);
 }
 function sheet(html, { onClose, wide } = {}) {
   const el = document.createElement("div");
