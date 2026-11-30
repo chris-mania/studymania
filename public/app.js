@@ -2763,7 +2763,9 @@ const gameSrc = (d) => {
   const words = d.cards.filter((k) => !isPair(k)), n = words.filter((k) => isLearned(d, k)).length;
   return store.get(gameSrcKey(d.course.id), n >= Math.max(4, Math.ceil(words.length / 4)) ? "learned" : "all");
 };
-const gamePicked = (key) => store.get(key, null) !== null; // has this person ever chosen? (until then, the box glows red)
+// The red "Pick one" glow goes away once you choose, or after you've played 2 games in that class (you're happy with it).
+const gamesPlayedKey = (id) => `sm-games-played-${id}`;
+const gamePicked = (key, id) => store.get(key, null) !== null || store.get(gamesPlayedKey(id), 0) >= 2;
 const learnedOnly = (d) => (gameSrc(d) === "all" ? { ...d, allCount: d.cards.length } : { ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length });
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
@@ -2781,7 +2783,7 @@ route(/^\/games\/([\w-]+)$/, async (id) => {
     ${(() => {
       const src = gameSrc(raw), ord = store.get(gameWordsKey(id), "mix"), learnedN = d.allCount != null ? raw.cards.filter((k) => !isPair(k) && isLearned(raw, k)).length : 0, allN = raw.cards.filter((k) => !isPair(k)).length;
       const opt = (attr, v, cur, title, small) => `<button type="button" class="gopt ${cur === v ? "on" : ""}" ${attr}="${v}" aria-pressed="${cur === v}"><i class="r" aria-hidden="true"></i><span>${title}<small>${small}</small></span></button>`;
-      const box = (key, q, inner) => `<div class="gbox ${gamePicked(key) ? "" : "need"}" role="group" aria-label="${q}">${gamePicked(key) ? "" : `<span class="gbadge">Pick one</span>`}<span class="gq">${q}</span>${inner}</div>`;
+      const box = (key, q, inner) => `<div class="gbox ${gamePicked(key, id) ? "" : "need"}" role="group" aria-label="${q}">${gamePicked(key, id) ? "" : `<span class="gbadge">Pick one</span>`}<span class="gq">${q}</span>${inner}</div>`;
       return `<div class="gset">
         ${box(gameSrcKey(id), "📚 Which words?", opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "word")} I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${allN} words in this class, lesson or not`))}
         ${box(gameWordsKey(id), "🎯 What first?", opt("data-gw", "hard", ord, "Hardest first", "missed & weak words") + opt("data-gw", "mix", ord, "Mixed", "a bit of everything"))}
@@ -2798,6 +2800,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   setCurClass(id);
   let d;
   try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
+  store.set(gamesPlayedKey(id), store.get(gamesPlayedKey(id), 0) + 1); // counts toward hiding the red "Pick one" glow
   if (d.cards.filter((k) => !isPair(k)).length < 4 && kind !== "sort") { toast("Learn a few more words first, or pick \"Every word in the class\"."); return go(`/games/${id}`); }
   const G = { dead: false, missed: [], right: [], raf: 0, to: 0 };
   const stop = () => { G.dead = true; cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
