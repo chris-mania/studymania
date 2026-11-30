@@ -1363,3 +1363,11 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .duelpend b{color:var(--fg)}.duelpend span{opacity:.8}
 .fc-pend{font-size:12px;color:#f2c94c;margin-top:4px}
 .btn.is-off{opacity:.55;pointer-events:none}
+
+/* "You're done for today": two buttons side by side, Study & Games right where you look */
+.done2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.done2 .btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:11px 8px;font-size:15px;text-align:center;line-height:1.2}
+.done2 .btn small{font-size:11px;font-weight:600;opacity:.85;margin-top:3px}
+.donego.rev{background:var(--rev);color:#1d1240}
+.sgbtn{background:linear-gradient(135deg,#8d5bd6,#4b98f7);color:#fff}
+.frow{flex-wrap:nowrap}.frow>.muted{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

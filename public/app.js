@@ -624,7 +624,7 @@ route(/^\/$/, () => {
     ${G.done && nx && courses.length ? `<section class="card donecard">
         <h3>You're done for today</h3>
         <p class="muted">${courses.length > 1 ? "Every class is covered." : "Today's lessons are covered."} ${nx.k === "next" ? `Next up: ${esc(nx.c.name)}, Lesson ${nx.c.next?.n ?? ""}.` : ""}</p>
-        <a class="btn small" href="#${nextHref(nx)}">${nx.k === "review" ? "Review" : nx.k === "cram" ? "Cram" : "Get ahead on tomorrow"} · ${esc(nx.c.name)}</a>
+        <div class="done2"><a class="btn donego ${nx.k === "review" ? "rev" : ""}" href="#${nextHref(nx)}">${nx.k === "review" ? "🔁 Review" : nx.k === "cram" ? "Cram" : "⏩ Get ahead"}<small>${esc(nx.c.name)}</small></a><a class="btn sgbtn" href="#/study">⚡ Study &amp; Games<small>Practice exams · hard words · games</small></a></div>
         ${nx.k === "next" ? `<p class="muted small">Lessons you do now come off your plan, so tomorrow gets lighter.</p>` : ""}
       </section>`
       : nx ? `<a class="upnext ${nx.k === "review" ? "is-review" : ""}" href="#${nextHref(nx)}" style="--sc:${nx.k === "review" ? "var(--rev)" : colorVar(nx.c.color)}">
@@ -634,6 +634,11 @@ route(/^\/$/, () => {
         <span class="un-sub">${esc(nx.sub)}</span>
         <span class="btn primary block un-btn">${nx.k === "review" ? "Start review" : did ? "Keep going" : "Start"}</span>
       </a>${nx.k === "review" ? `<button class="btn ghost small" id="skip-rev" style="margin-top:-6px">Skip review for today. Go to a lesson instead</button>` : ""}` : !courses.length ? `<a class="upnext" href="#/add"><span class="kicker">Whenever you're ready</span><span class="un-title">Add your first class</span><span class="un-sub">Takes about 5 minutes, then it's saved forever. No rush, look around first.</span><span class="btn block un-btn">Add a class</span></a>` : ""}
+    ${courses.some((c) => c.total) && !(G.done && nx) ? `<a class="cramcard" href="#/study">
+      <span class="cc-icon" aria-hidden="true">⚡</span>
+      <div class="grow"><b>Study &amp; Games</b><span>Practice exams · hard words · games</span></div>
+      <span class="cc-go">Start</span>
+    </a>` : ""}
     ${courses.length ? `<h3 style="margin:2px 0 -4px">Your classes</h3><div class="cgrid">${courses.map((c) => {
       const pct = c.total ? Math.round((c.learned / c.total) * 100) : 0, n = c.exam_date ? daysUntil(c.exam_date) : null;
       const due = reviewSkipped(c.id) ? 0 : c.due || 0, left = c.plan.todayLeft || 0, doneToday = c.plan.perDay && !left && c.plan.todayDone;
@@ -644,11 +649,6 @@ route(/^\/$/, () => {
         <span class="ct-meta">${c.learned}/${c.total}${left ? ` · <b>${plural(left, "lesson")}</b>` : doneToday ? ` · <b class="ok">✓ done</b>` : ""}${due ? ` · 🔁 ${due}` : ""}</span>
       </a>`;
     }).join("")}<a class="ctile add" href="#/add"><span class="ct-plus">+</span>Add a class</a></div>` : ""}
-    ${courses.some((c) => c.total) ? `<a class="cramcard" href="#/study">
-      <span class="cc-icon" aria-hidden="true">⚡</span>
-      <div class="grow"><b>Study &amp; Cram</b><span>${[dueAll ? `${dueAll} due` : "", missedAll ? `${missedAll} missed` : "", soon ? `${esc(soon.name)} exam ${daysUntil(soon.exam_date) ? `in ${plural(daysUntil(soon.exam_date), "day")}` : "today"}` : ""].filter(Boolean).join(" · ") || "Review, cram or take a practice exam"}</span></div>
-      <span class="cc-go">Start</span>
-    </a>` : ""}
   </div>`;
   requestAnimationFrame(() => setTimeout(() => {
     const f = app.querySelector(".streak-ring .fill"); if (f) f.style.strokeDashoffset = C * (1 - frac);
@@ -2484,7 +2484,7 @@ route(/^\/missed\/([\w-]+)$/, async (id) => {
       <div class="stack" style="gap:8px">${words.map((k) => `<div class="gmiss pick">
         <button type="button" class="gword" data-card="${k.id}"><b>${esc(k.term)}</b><span>${esc(k.simple)}</span></button>
         <button type="button" class="mrm" data-rm="${k.id}" aria-label="Remove ${esc(k.term)} from missed words">Remove</button></div>`).join("")}</div>
-      ${words.length ? "" : `<a class="btn block" href="#/study/${id}">Back to Study &amp; Cram</a>`}
+      ${words.length ? "" : `<a class="btn block" href="#/study/${id}">Back to Study &amp; Games</a>`}
     </div>`;
     app.querySelectorAll("[data-card]").forEach((b) => (b.onclick = () => cardSheet(d.cards.find((k) => k.id === b.dataset.card), d)));
     app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
@@ -2502,7 +2502,7 @@ route(/^\/study$/, () => {
   if (!cs.length) return go("/add");
   if (cs.length === 1) { history.replaceState(null, "", "#/study/" + cs[0].id); return render(); }
   app.innerHTML = `${topbar("/")}<div class="stack">
-    <div><div class="kicker" style="color:var(--rev)">Study &amp; Cram · 1 of 2</div><h1 style="margin-top:4px">Which class?</h1><p class="muted">Each class keeps its own words and missed list.</p></div>
+    <div><div class="kicker" style="color:var(--rev)">Study &amp; Games · 1 of 2</div><h1 style="margin-top:4px">Which class?</h1><p class="muted">Each class keeps its own words and missed list.</p></div>
     ${cs.map((c) => { const n = c.exam_date ? daysUntil(c.exam_date) : null; return `<a class="pickclass" href="#/study/${c.id}" style="--sc:${colorVar(c.color)}">
       <div class="spread"><b><span class="dot"></span>${esc(c.name)}</b>${examText(c) ? `<span class="pill ${n !== null && n <= 7 ? "warn" : ""}">${examText(c)}</span>` : `<span class="pill">No exam set</span>`}</div>
       <div class="pc-stats"><div><b>${c.total}</b><span>words</span></div><div><b style="color:var(--rev)">${c.due || 0}</b><span>due</span></div><div><b style="color:var(--bad)">${c.missed || 0}</b><span>missed</span></div></div>
@@ -2517,7 +2517,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
   const best = store.get("sm-speed-" + id, 0);
   const opt = (href, cls, icon, title, sub, badge) => `<a class="needopt ${cls}" href="#${href}"><span class="no-icon" aria-hidden="true">${icon}</span><div class="grow"><b>${title}</b><span>${sub}</span></div>${badge ? `<span class="no-badge">${badge}</span>` : `<span class="go-arrow">›</span>`}</a>`;
   app.innerHTML = `${topbar(multi ? "/study" : "/")}<div class="stack">
-    <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Cram${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
+    <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
     ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire: mostly your weak words, mixed with all the rest")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Falling Words, Match Rush, Sort It and True or False Blitz. A mix of your weak words and all the rest")}
@@ -2754,26 +2754,35 @@ function bossLock() {
 }
 // Games only use words you've had lessons on: the words to play AND the wrong answer choices.
 // (Once every lesson is done, that's simply every word.)
-const learnedOnly = (d) => ({ ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length });
+// You pick per class on the Games page: "Only words I've learned" or "Every word in the class" (for people who
+// play games instead of daily lessons). Default: learned words, unless you've learned fewer than 4 so far.
+const gameSrcKey = (id) => `sm-gamesrc-${id}`;
+const gameSrc = (d) => { const n = d.cards.filter((k) => !isPair(k) && isLearned(d, k)).length; return store.get(gameSrcKey(d.course.id), n >= 4 ? "learned" : "all"); };
+const learnedOnly = (d) => (gameSrc(d) === "all" ? { ...d, allCount: d.cards.length } : { ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length });
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
 route(/^\/games\/([\w-]+)$/, async (id) => {
   let d;
-  try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
+  let raw;
+  try { raw = await loadCourse(id); d = learnedOnly(raw); } catch (e) { toast(e.message); return go("/"); }
   // Best scores live on your account (so they follow you to any device); older ones on this device are uploaded once.
   const acct = parseBest(d.course.games);
   for (const g of GAME_KINDS) { const loc = store.get(`sm-game-${g}-${id}`, null); if (loc != null && (acct[g] == null || loc > acct[g])) { acct[g] = loc; api(`/courses/${id}/game-best`, { method: "POST", body: { kind: g, score: loc } }).catch(() => {}); } }
   const best = (g) => acct[g] ?? null, sets = sortSets(d);
   app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
     <div>${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Games</div><h1 style="margin-top:4px">Learn it by playing</h1>
-    <p class="muted">At the end, you pick which misses go on your missed words.</p>${d.cards.length < d.allCount ? `<p class="small muted" style="margin:4px 0 0">🔒 Only the ${plural(d.cards.length, "word")} you've learned so far. More join as you do lessons.</p>` : ""}</div>
+    <p class="muted">At the end, you pick which misses go on your missed words.</p></div>
+    <div class="card stack" style="gap:8px"><b style="font-size:15px">Words from</b>
+      <div class="seg wrap" role="group" aria-label="Words from">${[["learned", "Only words I've learned"], ["all", "Every word in the class"]].map(([v, l]) => `<button type="button" data-gs="${v}" aria-pressed="${gameSrc(raw) === v}">${l}</button>`).join("")}</div>
+      <p class="small muted" style="margin:0">${gameSrc(raw) === "all" ? `All ${plural(d.allCount, "word")}, even ones you haven't had a lesson on yet.` : `The ${plural(d.cards.length, "word")} you've learned so far. More join as you do lessons.`}</p></div>
     <div class="card stack" style="gap:8px"><b style="font-size:15px">Which words?</b>
       <div class="seg wrap" role="group" aria-label="Which words">${[["hard", "My hardest words first"], ["mix", "Every word, mixed"]].map(([v, l]) => `<button type="button" data-gw="${v}" aria-pressed="${store.get(gameWordsKey(id), "mix") === v}">${l}</button>`).join("")}</div>
       <p class="small muted" style="margin:0" id="gw-note"></p></div>
     <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
-      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Finish a lesson first: games use words you've learned.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
+      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Learn 4+ words, or pick \"Every word\" above.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
   </div>`;
   const note = () => { $("gw-note").textContent = store.get(gameWordsKey(id), "mix") === "hard" ? "Starts with words you missed and the ones you know least." : "Mostly weak words, mixed with all the rest, so you see every word over time."; };
+  app.querySelectorAll("[data-gs]").forEach((b) => (b.onclick = () => { store.set(gameSrcKey(id), b.dataset.gs); render(); }));
   app.querySelectorAll("[data-gw]").forEach((b) => (b.onclick = () => { store.set(gameWordsKey(id), b.dataset.gw); app.querySelectorAll("[data-gw]").forEach((x) => x.setAttribute("aria-pressed", x === b)); note(); }));
   note();
 });
@@ -2782,7 +2791,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   setCurClass(id);
   let d;
   try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
-  if (d.cards.filter((k) => !isPair(k)).length < 4 && kind !== "sort") { toast("Finish a lesson first. Games use words you've learned."); return go(`/games/${id}`); }
+  if (d.cards.filter((k) => !isPair(k)).length < 4 && kind !== "sort") { toast("Learn a few more words first, or pick \"Every word in the class\"."); return go(`/games/${id}`); }
   const G = { dead: false, missed: [], right: [], raf: 0, to: 0 };
   const stop = () => { G.dead = true; cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
   const here = location.hash, tok = (GAME_TOK = {}); // a newer game (even of the same kind) retires this one
@@ -3114,6 +3123,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
     const tick = (ts) => {
       if (!alive()) return;
       if (!G.last) G.last = ts; G.left -= Math.min(0.1, (ts - G.last) / 1000); G.last = ts;
+      if (!$("mt")) return stop(); // you left the game: stop the clock
       const l = Math.max(0, G.left); $("mt").textContent = Math.ceil(l);
       const bar = $("mbar"); bar.style.width = Math.min(100, (100 * l) / 45) + "%"; bar.className = l < 10 ? "low" : "";
       if (l <= 0) return over(G.score);
