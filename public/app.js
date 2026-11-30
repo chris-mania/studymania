@@ -2752,23 +2752,26 @@ function bossLock() {
   if (stageOf(p.days).id === "egg") { const n = Math.max(1, 3 - (p.days || 0)); return `🔒 Hatch your Maniac to unlock: ${plural(n, "more study day")}. Study anything to get there.`; }
   return null;
 }
+// Games only use words you've had lessons on: the words to play AND the wrong answer choices.
+// (Once every lesson is done, that's simply every word.)
+const learnedOnly = (d) => ({ ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length });
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
 route(/^\/games\/([\w-]+)$/, async (id) => {
   let d;
-  try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
   // Best scores live on your account (so they follow you to any device); older ones on this device are uploaded once.
   const acct = parseBest(d.course.games);
   for (const g of GAME_KINDS) { const loc = store.get(`sm-game-${g}-${id}`, null); if (loc != null && (acct[g] == null || loc > acct[g])) { acct[g] = loc; api(`/courses/${id}/game-best`, { method: "POST", body: { kind: g, score: loc } }).catch(() => {}); } }
   const best = (g) => acct[g] ?? null, sets = sortSets(d);
   app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
     <div>${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Games</div><h1 style="margin-top:4px">Learn it by playing</h1>
-    <p class="muted">At the end, you pick which misses go on your missed words.</p></div>
+    <p class="muted">At the end, you pick which misses go on your missed words.</p>${d.cards.length < d.allCount ? `<p class="small muted" style="margin:4px 0 0">🔒 Only the ${plural(d.cards.length, "word")} you've learned so far. More join as you do lessons.</p>` : ""}</div>
     <div class="card stack" style="gap:8px"><b style="font-size:15px">Which words?</b>
       <div class="seg wrap" role="group" aria-label="Which words">${[["hard", "My hardest words first"], ["mix", "Every word, mixed"]].map(([v, l]) => `<button type="button" data-gw="${v}" aria-pressed="${store.get(gameWordsKey(id), "mix") === v}">${l}</button>`).join("")}</div>
       <p class="small muted" style="margin:0" id="gw-note"></p></div>
     <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
-      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? "Needs \"A vs B\" cards in this class." : "Needs at least 4 words.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
+      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Finish a lesson first: games use words you've learned.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
   </div>`;
   const note = () => { $("gw-note").textContent = store.get(gameWordsKey(id), "mix") === "hard" ? "Starts with words you missed and the ones you know least." : "Mostly weak words, mixed with all the rest, so you see every word over time."; };
   app.querySelectorAll("[data-gw]").forEach((b) => (b.onclick = () => { store.set(gameWordsKey(id), b.dataset.gw); app.querySelectorAll("[data-gw]").forEach((x) => x.setAttribute("aria-pressed", x === b)); note(); }));
@@ -2778,7 +2781,8 @@ let GAME_TOK = null;
 route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   setCurClass(id);
   let d;
-  try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
+  if (d.cards.filter((k) => !isPair(k)).length < 4 && kind !== "sort") { toast("Finish a lesson first. Games use words you've learned."); return go(`/games/${id}`); }
   const G = { dead: false, missed: [], right: [], raf: 0, to: 0 };
   const stop = () => { G.dead = true; cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
   const here = location.hash, tok = (GAME_TOK = {}); // a newer game (even of the same kind) retires this one
