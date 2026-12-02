@@ -452,3 +452,22 @@ export function openClean(list) {
   }
   return out;
 }
+
+// Open-ended XP: 8 if you typed a real answer (6+ words), 4 if you only read it. Same XP whatever you rate
+// yourself (so tapping "Nailed it" can't farm). Each question pays once a day, 100 XP cap per class per day,
+// and an answer within 8s of the last paid one pays nothing (5 of those stop pay for the day).
+export const OPENXP = { TYPED: 8, READ: 4, WORDS: 6, CAP: 100, GAP: 8000, STRIKES: 5 };
+export function openEvent(rec, day, ev, now) {
+  if (!rec || rec.day !== day) rec = { day, paid: {}, xp: 0, last: 0, strikes: 0 };
+  const id = String(ev?.id || "").slice(0, 50);
+  let delta = 0, note = null;
+  if (ev?.type === "rate" && id) {
+    if (rec.paid[id]) note = "paid";
+    else if (now - rec.last < OPENXP.GAP) { rec.strikes++; note = rec.strikes >= OPENXP.STRIKES ? "stopped" : "fast"; }
+    else if (rec.strikes >= OPENXP.STRIKES) note = "stopped";
+    else if (rec.xp >= OPENXP.CAP) note = "cap";
+    else { delta = Math.min(OPENXP.CAP - rec.xp, (+ev.words || 0) >= OPENXP.WORDS ? OPENXP.TYPED : OPENXP.READ); rec.paid[id] = delta; rec.xp += delta; }
+    if (note !== "paid") rec.last = now;
+  }
+  return { rec, delta, note };
+}

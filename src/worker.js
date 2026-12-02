@@ -3,7 +3,7 @@ import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
 import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean } from "../public/shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "../public/shared.mjs";
 
 const SESSION_DAYS = 60;
 const MAX_CARDS_PER_COURSE = 800;
@@ -667,16 +667,29 @@ async function api(req, env, url) {
   if (fm) {
     const course = await ownCourse(env, fm[1], user.id);
     if (!course) return err("That subject wasn't found.", 404);
-    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open, open_state FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
+    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open, open_state, open_rec FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
     let rec = null; try { rec = JSON.parse(row?.rec || "null"); } catch {}
     const xpToday = rec?.day === day ? rec.xp + (rec.bonus || 0) : 0;
-    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [], open_state: row?.open_state ? JSON.parse(row.open_state) : null });
+    let orec = null; try { orec = JSON.parse(row?.open_rec || "null"); } catch {}
+    const openToday = () => (orec?.day === day ? orec.xp : 0);
+    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [], open_state: row?.open_state ? JSON.parse(row.open_state) : null, open_xp: openToday(), open_cap: OPENXP.CAP });
     if (fm[2] === "/open" && method === "POST") { // Open-ended questions for this class
       const ob = await readBody(req), list = openClean(ob.open);
       const os = ob.state && Array.isArray(ob.state.q) ? JSON.stringify({ q: ob.state.q.slice(0, 300).map((x) => String(x).slice(0, 50)), done: +ob.state.done || 0, total: +ob.state.total || 0 }) : null;
       await env.DB.prepare("INSERT INTO flashcards (user_id, course_id, open, open_state) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET open = excluded.open, open_state = excluded.open_state")
         .bind(user.id, course.id, JSON.stringify(list), os).run();
-      return json({ open: list });
+      let delta = 0, note = null;
+      if (ob.ev) {
+        ({ rec: orec, delta, note } = openEvent(orec, day, ob.ev, Date.now()));
+        const st = [env.DB.prepare("UPDATE flashcards SET open_rec = ? WHERE user_id = ? AND course_id = ?").bind(JSON.stringify(orec), user.id, course.id)];
+        if (delta) {
+          st.push(env.DB.prepare("INSERT INTO days (user_id, day, xp, rounds) VALUES (?, ?, ?, 0) ON CONFLICT(user_id, day) DO UPDATE SET xp = MAX(0, xp + excluded.xp)").bind(user.id, day, delta));
+          st.push(env.DB.prepare("UPDATE users SET xp = MAX(0, xp + ?), points = MAX(0, COALESCE(points, 0) + ?) WHERE id = ?").bind(delta, delta, user.id));
+        }
+        await runBatch(env, st);
+      }
+      const u = delta ? await getUser(env, user.id) : null;
+      return json({ open: list, delta, note, open_xp: openToday(), open_cap: OPENXP.CAP, ...(u ? { xp: u.xp, points: u.points || 0 } : {}) });
     }
     if (fm[2] === "/custom" && method === "POST") { // Manage cards: deleted / edited flashcards (never the words themselves)
       const cu = fcCustom((await readBody(req)).custom);

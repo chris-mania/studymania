@@ -2795,7 +2795,16 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
   let ost = info.open_state && info.open_state.q ? { ...info.open_state, q: info.open_state.q.filter((x) => have.some((o) => o.id === x)) } : null;
   if (ost && !ost.q.length) ost = null;
   const here = location.hash;
-  const saveOpen = () => api(`/fc/${id}/open`, { method: "POST", body: { open: have, state: ost } }).catch(() => toast("Couldn't save. Check your connection."));
+  let oxp = info.open_xp || 0; const ocap = info.open_cap || 100, told = {};
+  const saveOpen = (ev) => api(`/fc/${id}/open`, { method: "POST", body: { open: have, state: ost, ...(ev ? { ev } : {}) } }).then((r) => {
+    if (!r || !ev) return;
+    oxp = r.open_xp ?? oxp; if (ME?.user && r.xp != null) { ME.user.xp = r.xp; ME.user.points = r.points; }
+    const pill = app.querySelector("#o-xp");
+    if (pill) { pill.textContent = `⚡ ${oxp}/${ocap} XP today`; if (r.delta > 0) { pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop"); } }
+    if (r.delta > 0) toast(`+${r.delta} XP${r.delta >= 8 ? " for writing your answer" : ""}`);
+    const msg = { cap: `You've hit today's ${ocap} XP from open-ended questions. Keep going, it just won't add XP.`, fast: "Take your time with each question. Super-quick answers don't earn XP.", stopped: "Open-ended XP is paused for today (too many super-quick answers)." }[r.note];
+    if (msg && !told[r.note]) { told[r.note] = 1; toast(msg); }
+  }).catch(() => toast("Couldn't save. Check your connection."));
   const head = (t, sub2) => `${topbar(sub === "/go" || sub === "/make" ? `/open/${id}` : `/study/${id}`)}<div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Open-ended</div><h1 style="margin-top:4px">${t}</h1>${sub2 ? `<p class="muted">${sub2}</p>` : ""}</div>`;
 
   if (sub === "/make" || (!have.length && sub !== "/go")) {
@@ -2845,7 +2854,7 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
       ${ost ? `<button class="btn primary block" id="o-cont">Continue where I left off (${ost.done}/${ost.total})</button><button class="btn block" id="o-go">Restart (new order)</button>`
         : `<button class="btn primary block" id="o-go">Start</button>`}
       <button class="btn block" id="o-more">+ Make more questions</button>
-      <p class="muted small">Missed and partly ones come first next time.</p></div>`;
+      <p class="muted small">Missed and partly ones come first next time. XP: 8 per question when you write your answer, 4 if you just read it (once per question a day, up to ${ocap} a day).</p></div>`;
     app.querySelector("#o-go").onclick = () => { ost = null; saveOpen(); go(`/open/${id}/go`); };
     const oc = app.querySelector("#o-cont"); if (oc) oc.onclick = () => go(`/open/${id}/go`);
     app.querySelector("#o-more").onclick = () => go(`/open/${id}/make`);
@@ -2869,6 +2878,7 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
     const miss = hits ? o.points.filter((_, i) => !hits[i]) : [];
     app.innerHTML = `<div class="stack opq">
       <div class="fctop"><a class="btn ghost small" href="#/open/${id}">✕</a><div class="bar grow"><i style="width:${(done / total) * 100}%"></i></div><span class="muted small">${done}/${total}</span></div>
+      <div style="text-align:right"><span class="fcxp" id="o-xp">⚡ ${oxp}/${ocap} XP today</span></div>
       <div class="card"><span class="pill">${esc(OPEN_STYLES[o.type] || "Question")}</span><p class="opqq">${esc(o.q)}</p></div>
       ${shown ? `${typed.trim() ? `<div class="card"><div class="lbl">Your answer</div><p class="small">${esc(typed)}</p></div>` : ""}
         ${miss.length ? `<div class="otip">💡 Make sure you also mention: <b>${miss.map((m) => esc(m.p)).join(", ")}</b></div>` : hits && hits.length ? `<div class="otip ok">✨ Looks like you hit every key point.</div>` : ""}
@@ -2885,9 +2895,10 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
     if (sh) sh.onclick = () => { shown = true; draw(); };
     app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
       o.rate = b.dataset.r;
+      const words = typed.trim().split(/\s+/).filter(Boolean).length;
       const k = q.shift();
       if (o.rate === "missed" && q.length) q.splice(Math.min(q.length, Math.max(2, Math.round(q.length * 0.25))), 0, k); else done++;
-      ost = q.length ? { q: q.slice(), done, total } : null; saveOpen();
+      ost = q.length ? { q: q.slice(), done, total } : null; saveOpen({ type: "rate", id: o.id, words });
       typed = ""; shown = false; draw(); scrollTo(0, 0);
     }));
   };
