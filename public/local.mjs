@@ -1,6 +1,6 @@
 // No-account mode: the same API as the server, but everything lives in this browser.
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "./pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed } from "./shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins } from "./shared.mjs";
 
 const KEY = "sm-guest-data";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -123,6 +123,19 @@ export async function localApi(path, method, body, day) {
       save(d); return { ok: true };
     }
   }
+  const fm = path.match(/^\/fc\/([\w-]+)$/);
+  if (fm) {
+    const c = d.courses.find((x) => x.id === fm[1]);
+    if (!c) fail("That subject wasn't found.", 404);
+    const f = (c.fc ||= {}), today = () => (f.rec?.day === day ? f.rec.xp + (f.rec.bonus || 0) : 0);
+    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP };
+    let delta = 0, note = null;
+    if ((b.ts || 0) >= (f.ts || 0)) { f.state = b.state ?? null; f.ts = b.ts || 0; }
+    if (b.ev) ({ rec: f.rec, delta, note } = fcEvent(f.rec, day, b.ev, Date.now(), c.cards.length * 2));
+    const u = d.user;
+    if (delta) { u.xp = Math.max(0, (u.xp || 0) + delta); u.points = Math.max(0, (u.points || 0) + delta); const t = d.days[day] || {}; d.days[day] = { ...t, xp: Math.max(0, (t.xp || 0) + delta) }; }
+    save(d); return { delta, note, xp_today: today(), cap: FC.CAP, xp: u.xp || 0, points: u.points || 0 };
+  }
   if (path === "/study" && method === "POST") {
     const c = d.courses.find((x) => x.id === b.course_id);
     if (!c) fail("That subject wasn't found.", 404);
@@ -146,7 +159,7 @@ export async function localApi(path, method, body, day) {
     const u = d.user, counts = b.counts !== false, lights = counts && b.streak !== false;
     if (u.paused_since && lights) endBreakLocal(u, day);
     let usedFreeze = 0, earnedFreeze = false;
-    u.xp = (u.xp || 0) + xp; u.points = (u.points || 0) + xp;
+    u.xp = (u.xp || 0) + xp; u.points = (u.points || 0) + lessonCoins(xp, b.kind);
     if (lights && u.last_study_day !== day) {
       const st = streakState(u, day);
       if (st.protectedBy) { usedFreeze = st.protectedBy; u.freezes = (u.freezes || 0) - usedFreeze; u.streak = (u.streak || 0) + 1; }

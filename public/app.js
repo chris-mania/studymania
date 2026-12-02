@@ -2482,7 +2482,7 @@ function celebrate(before, { xp, accuracy, best, text, title, after }) {
     ${myPet() && petMode() !== "off" ? `<div class="cele-pet">${petSVG(myPet(), { size: 96, mood: "happy" })}</div>` : `<div class="big-emoji">${emoji}</div>`}<h1>${head}</h1>
     <p class="muted">${text} ${best >= 3 ? `Best run: ${best} in a row.` : ""}</p>
     <div class="tiles"><div class="tile xp"><b id="xpn">0</b><span>XP</span></div><div class="tile fl"><b>${ME.user.streak}</b><span>Streak</span></div><div class="tile acc"><b>${accuracy}%</b><span>Correct</span></div></div>
-    ${xp > 0 ? `<p class="coinsline">🪙 +${xp} coins for the shop</p>` : ""}
+    ${xp > 0 ? `<p class="coinsline">🪙 +${after === "learn" ? Math.round(xp / 2) : xp} coins for the shop</p>` : ""}
     ${extra}
     <div class="todaybox">
       <div class="${G.done ? "ok" : ""}"><span>${G.done ? "✅" : "⬜"}</span><b>Daily goal</b><span class="grow"></span>${Math.min(G.did, G.goal)} of ${plural(G.goal, G.unit)}${G.bonus ? ` <span class="pill acc">+${G.bonus} bonus</span>` : ""}</div>
@@ -2622,19 +2622,36 @@ const fcDeck = (d) => {
   }
   return out;
 };
+// Saves go out one at a time, in order, so XP events never cross. Offline: the spot stays on this phone.
+let fcChain = Promise.resolve();
+function fcSync(id, S, ev, done) {
+  const body = { state: S && S.q.length ? { q: S.q, done: S.done, total: S.total, again: S.again } : null, ts: S?.ts || Date.now() };
+  if (ev) body.ev = ev;
+  fcChain = fcChain.then(() => api(`/fc/${id}`, { method: "POST", body })).then((r) => {
+    if (ME?.user && r) { ME.user.xp = r.xp; ME.user.points = r.points; }
+    if (r && done) done(r);
+  }).catch(() => {});
+}
 route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   setCurClass(id);
   let raw, d;
   try { raw = await loadCourse(id); d = learnedOnly(raw); } catch (e) { toast(e.message); return go("/"); }
   const deck = fcDeck(d), byKey = new Map(deck.map((c) => [c.key, c]));
+  // Your spot is saved on the account too, so it follows you between phone and computer (newest wins).
+  let fcInfo = { xp_today: 0, cap: 100 };
+  try {
+    const r = await api(`/fc/${id}`); fcInfo = r;
+    const loc = store.get(fcKey(id), null);
+    if ((r.ts || 0) > (loc?.ts || 0)) r.state?.q?.length ? store.set(fcKey(id), { ...r.state, ts: r.ts }) : store.del(fcKey(id));
+  } catch {}
   const saved = store.get(fcKey(id), null);
   const savedQ = saved ? saved.q.filter((k) => byKey.has(k)) : [];
   const fresh = () => {
     const tricky = store.get(fcOrderKey(id), "rand") === "tricky";
     const isT = (c) => isTricky(d.progress[c.k.id]);
     const q = tricky ? shuffle(deck.filter(isT)).concat(shuffle(deck.filter((c) => !isT(c)))) : shuffle(deck.slice());
-    const S = { q: q.map((c) => c.key), done: 0, total: q.length, again: 0 };
-    store.set(fcKey(id), S); return S;
+    const S = { q: q.map((c) => c.key), done: 0, total: q.length, again: 0, ts: Date.now() };
+    store.set(fcKey(id), S); fcSync(id, S); return S;
   };
   if (!going) {
     const src = gameSrc(raw), ord = store.get(fcOrderKey(id), "rand"), allN = fcDeck(raw).length;
@@ -2664,8 +2681,17 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   let S = savedQ.length ? { ...saved, q: savedQ } : fresh();
   if (!S.q.length) return go(`/cards/${id}`);
   const here = location.hash;
-  let flipped = false, easy = false, hist = [];
-  const save = () => (S.q.length ? store.set(fcKey(id), S) : store.del(fcKey(id)));
+  let flipped = false, easy = false, seen = false, hist = [], told = {};
+  const save = (ev) => {
+    S.ts = Date.now();
+    S.q.length ? store.set(fcKey(id), S) : store.del(fcKey(id));
+    fcSync(id, S, ev, (r) => {
+      fcInfo = r; const pill = app.querySelector("#fc-xp");
+      if (pill) { pill.textContent = `⚡ ${r.xp_today}/${r.cap} XP today`; if (r.delta > 0) { pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop"); } }
+      const msg = { cap: `You've hit today's ${r.cap} XP from flashcards. Keep going, it just won't add XP.`, fast: "Take a second to read each card. Super-fast taps don't earn XP.", stopped: "Flashcard XP is paused for today (too many super-fast taps)." }[r.note];
+      if (msg && !told[r.note]) { told[r.note] = 1; toast(msg); }
+    });
+  };
   const backOf = (c) => {
     const k = c.k;
     if (c.p) return `<div class="fcdef">${esc(c.p.simple || "")}</div>
@@ -2683,15 +2709,17 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       store.del(fcKey(id));
       app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack fcend">${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div>
         <h1>All ${plural(S.total, "card")} done</h1>
-        <div class="card"><div class="spread"><span>✓ Got it</span><b>${S.total}</b></div><div class="spread" style="margin-top:8px"><span>↺ "Still learning" taps</span><b>${S.again}</b></div></div>
+        <div class="card"><div class="spread"><span>✓ Got it</span><b>${S.total}</b></div><div class="spread" style="margin-top:8px"><span>↺ "Still learning" taps</span><b>${S.again}</b></div><div class="spread" style="margin-top:8px"><span>⚡ Flashcard XP today</span><b id="fc-endxp"></b></div></div>
         <div class="footbtn stack"><button class="btn primary block" id="fc-re">Restart in a new random order</button><a class="btn ghost block" href="#/study/${id}">Done</a></div></div>`;
       app.querySelector("#fc-re").onclick = () => { fresh(); S = store.get(fcKey(id)); render(); };
+      app.querySelector("#fc-endxp").textContent = `${fcInfo.xp_today || 0} / ${fcInfo.cap || 100}`;
       return;
     }
     const c = byKey.get(S.q[0]);
+    if (flipped) seen = true;
     app.innerHTML = `<div class="fcwrap">
       <div class="fctop"><a class="btn ghost small" href="#/cards/${id}" aria-label="Leave (your spot is saved)">✕</a><div class="bar grow"><i style="width:${(S.done / S.total) * 100}%"></i></div><span class="muted small">${S.done}/${S.total}</span></div>
-      <div class="fcsub"><button class="fcback1" id="fc-back" ${hist.length ? "" : "disabled"}>‹ Back</button><span class="muted small">Your spot is saved if you leave.</span></div>
+      <div class="fcsub"><button class="fcback1" id="fc-back" ${hist.length ? "" : "disabled"}>‹ Back</button><span class="fcxp" id="fc-xp">⚡ ${fcInfo.xp_today || 0}/${fcInfo.cap || 100} XP today</span></div>
       <div role="button" tabindex="0" class="fccard ${flipped ? "back" : ""} ${anim || ""}" id="fc-card" aria-label="${flipped ? "Card back. Tap to see the term" : "Tap to flip"}">
         <span class="fctag">${esc(c.p ? c.k.term : c.k.topic || "")}</span>
         ${flipped ? `<span class="fcterm sm">${esc(c.p ? c.p.term : c.k.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.p ? c.p.term : c.k.term)}</span></span>`}
@@ -2706,13 +2734,21 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
     app.querySelector("#fc-back").onclick = back;
   };
   // Back: undo the last Got it / Still learning and show that card again (no "are you sure?" pop-ups).
-  const back = () => { if (!hist.length) return; S = hist.pop(); flipped = false; easy = false; save(); draw("outl"); };
+  const back = () => {
+    if (!hist.length) return;
+    const prev = hist.pop(), wasGot = S.done > prev.done;
+    S = prev; flipped = false; easy = false; seen = false;
+    save(wasGot ? { type: "undo", key: S.q[0] } : null); draw("outl");
+  };
   const next = (ok) => {
     hist.push({ ...S, q: S.q.slice() }); if (hist.length > 50) hist.shift();
     const k = S.q.shift();
     if (ok) S.done++;
     else { S.again++; const at = Math.min(S.q.length, Math.max(2, Math.round(S.q.length * 0.25))); S.q.splice(at, 0, k); }
-    flipped = false; easy = false; save(); draw(ok ? "outr" : "outl");
+    const ev = ok ? { type: "got", key: k, flipped: seen } : null;
+    flipped = false; easy = false; seen = false;
+    save(ev); if (!S.q.length) fcSync(id, null, { type: "finish", total: S.total }, (r) => { fcInfo = r; const el = app.querySelector("#fc-endxp"); if (el) el.textContent = `${r.xp_today} / ${r.cap}`; });
+    draw(ok ? "outr" : "outl");
   };
   const key = (e) => {
     if (location.hash !== here) return document.removeEventListener("keydown", key);

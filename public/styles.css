@@ -1488,3 +1488,5 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 @keyframes fcInR{0%{transform:translateX(-40px);opacity:0}100%{transform:none;opacity:1}}
 @keyframes fcInL{0%{transform:translateX(40px);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.fccard.flip,.fccard.outr,.fccard.outl{animation:none}}
+.fcxp{font-size:12.5px;font-weight:700;color:var(--gold);background:rgba(242,201,76,.12);padding:5px 10px;border-radius:20px}
+.fcxp.pop{animation:fcPop .5s ease-out}@keyframes fcPop{40%{transform:scale(1.15)}}

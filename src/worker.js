@@ -3,7 +3,7 @@ import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
 import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed } from "../public/shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins } from "../public/shared.mjs";
 
 const SESSION_DAYS = 60;
 const MAX_CARDS_PER_COURSE = 800;
@@ -566,9 +566,10 @@ async function api(req, env, url) {
     stmts.push(env.DB.prepare(`INSERT INTO days (user_id, day, xp, rounds, lessons, reviews) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET
         xp = xp + excluded.xp, rounds = rounds + excluded.rounds, lessons = lessons + excluded.lessons, reviews = reviews + excluded.reviews`)
       .bind(user.id, day, xp, counts ? 1 : 0, isLesson ? 1 : 0, isReview ? 1 : 0));
-    if (xp > 0) stmts.push(...(await shareCoins(env, user, xp, day))); // friends get a 5% bonus (you keep all of yours)
-    if (lights) stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ?, streak = ?, freezes = ?, best_streak = MAX(best_streak, ?), last_study_day = ? WHERE id = ?").bind(xp, xp, streak, freezes, streak, day, user.id));
-    else stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ? WHERE id = ?").bind(xp, xp, user.id));
+    const coins = lessonCoins(xp, b.kind);
+    if (coins > 0) stmts.push(...(await shareCoins(env, user, coins, day))); // friends get a 5% bonus (you keep all of yours)
+    if (lights) stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ?, streak = ?, freezes = ?, best_streak = MAX(best_streak, ?), last_study_day = ? WHERE id = ?").bind(xp, coins, streak, freezes, streak, day, user.id));
+    else stmts.push(env.DB.prepare("UPDATE users SET xp = xp + ?, points = COALESCE(points, 0) + ? WHERE id = ?").bind(xp, coins, user.id));
     await runBatch(env, stmts);
     return json({ user: publicUser(await getUser(env, user.id), day), today: await today(env, user.id, day), used_freeze: usedFreeze, earned_freeze: earnedFreeze });
   }
@@ -654,11 +655,42 @@ async function api(req, env, url) {
   }
 
   if (path === "/account" && method === "DELETE") {
-    await env.DB.batch(["progress", "cards", "questions", "exams", "courses", "days", "push_subs", "sessions"]
+    await env.DB.batch(["progress", "cards", "questions", "exams", "courses", "days", "push_subs", "sessions", "flashcards"]
       .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
       .concat(SOCIAL_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
       .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": cookieFor("", url, 0) });
+  }
+
+  // Flashcards: your spot (saved to the account so it follows you to any device) and the XP rules (fcEvent).
+  const fm = path.match(/^\/fc\/([\w-]+)$/);
+  if (fm) {
+    const course = await ownCourse(env, fm[1], user.id);
+    if (!course) return err("That subject wasn't found.", 404);
+    const row = await env.DB.prepare("SELECT state, state_ts, rec FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
+    let rec = null; try { rec = JSON.parse(row?.rec || "null"); } catch {}
+    const xpToday = rec?.day === day ? rec.xp + (rec.bonus || 0) : 0;
+    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP });
+    if (method !== "POST") return err("Not found.", 404);
+    const b = await readBody(req);
+    const st = b.state === null ? null : JSON.stringify(b.state ?? null);
+    if (st && st.length > 20000) return err("Too big.", 400);
+    const ts = Math.max(0, parseInt(b.ts, 10) || 0), newer = ts >= (row?.state_ts || 0);
+    let delta = 0, note = null;
+    if (b.ev) {
+      const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM cards WHERE course_id = ?").bind(course.id).first()).n * 2;
+      ({ rec, delta, note } = fcEvent(rec, day, b.ev, Date.now(), n));
+    }
+    const stmts = [env.DB.prepare(`INSERT INTO flashcards (user_id, course_id, state, state_ts, rec) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET
+        state = CASE WHEN ? THEN excluded.state ELSE state END, state_ts = MAX(state_ts, excluded.state_ts), rec = excluded.rec`)
+      .bind(user.id, course.id, st, ts, rec ? JSON.stringify(rec) : row?.rec || null, newer ? 1 : 0)];
+    if (delta) {
+      stmts.push(env.DB.prepare("INSERT INTO days (user_id, day, xp, rounds) VALUES (?, ?, ?, 0) ON CONFLICT(user_id, day) DO UPDATE SET xp = MAX(0, xp + excluded.xp)").bind(user.id, day, delta));
+      stmts.push(env.DB.prepare("UPDATE users SET xp = MAX(0, xp + ?), points = MAX(0, COALESCE(points, 0) + ?) WHERE id = ?").bind(delta, delta, user.id));
+    }
+    await runBatch(env, stmts);
+    const u = await getUser(env, user.id);
+    return json({ delta, note, xp_today: rec?.day === day ? rec.xp + (rec.bonus || 0) : xpToday, cap: FC.CAP, xp: u.xp, points: u.points || 0 });
   }
 
   const s = await social(path, method, req, env, user, day, { json, err, readBody, parsePet, petLook });

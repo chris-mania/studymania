@@ -386,3 +386,34 @@ export function cleanQuestion(q) {
   if (answer < 0 || answer >= choices.length) return null;
   return { topic: str(q.topic, 80) || "General", q: text, choices, answer, why: str(q.why, 500) };
 }
+
+// ---------- Flashcard XP (same rules on the server and in guest mode) ----------
+// 2 XP the first time a card gets "Got it" each day, only if it was flipped, up to 100 XP per class per day.
+// Anti-farm: a card pays once a day (restarting or Back + Got it again pays nothing new); "Got it" faster
+// than 1.5s after the last one pays nothing, and 5 of those stop pay for the rest of the day; Back takes the
+// XP back; the +20 stack bonus pays once per class per day and needs at least half the stack paid.
+export const FC = { PER: 2, CAP: 100, BONUS: 20, GAP: 1500, STRIKES: 5 };
+export function fcEvent(rec, day, ev, now, nCards) {
+  if (!rec || rec.day !== day) rec = { day, paid: {}, xp: 0, bonus: 0, last: 0, strikes: 0 };
+  const key = String(ev?.key || "").slice(0, 80), type = ev?.type;
+  let delta = 0, note = null;
+  if (type === "got" && key) {
+    if (rec.paid[key]) note = "paid";
+    else if (!ev.flipped) note = "flip";
+    else if (now - rec.last < FC.GAP) { rec.strikes++; note = "fast"; }
+    else if (rec.strikes >= FC.STRIKES) note = "fast";
+    else if (rec.xp >= FC.CAP) note = "cap";
+    else { delta = FC.PER; rec.paid[key] = FC.PER; rec.xp += FC.PER; }
+    rec.last = now;
+  } else if (type === "undo" && key && rec.paid[key]) {
+    delta = -rec.paid[key]; rec.xp -= rec.paid[key]; delete rec.paid[key];
+  } else if (type === "finish" && !rec.bonus) {
+    const total = Math.min(Math.max(1, parseInt(ev.total, 10) || 0), nCards || 1e4);
+    if (Object.keys(rec.paid).length >= Math.min(Math.ceil(total / 2), FC.CAP / FC.PER)) { delta = FC.BONUS; rec.bonus = FC.BONUS; }
+  }
+  if (rec.strikes >= FC.STRIKES && note === "fast") note = "stopped";
+  return { rec, delta, note };
+}
+
+// Lessons give half as many coins as XP (XP is unchanged). Reviews and games stay 1 coin per XP.
+export const lessonCoins = (xp, kind) => (kind === "lesson" ? Math.round(xp / 2) : xp);

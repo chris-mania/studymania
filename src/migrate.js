@@ -1,6 +1,6 @@
 // Sets up / upgrades the database automatically the first time the app runs,
 // so nobody has to run database commands by hand. Safe to run again and again.
-const VERSION = 17;
+const VERSION = 18;
 const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS users (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL UNIQUE,\n  username TEXT,                         \n  name TEXT,\n  pass_hash TEXT NOT NULL,\n  salt TEXT NOT NULL,\n  tz TEXT DEFAULT 'America/New_York',\n  remind_hour INTEGER DEFAULT 18,\n  daily_goal INTEGER DEFAULT 2,          \n  xp INTEGER DEFAULT 0,\n  streak INTEGER DEFAULT 0,\n  best_streak INTEGER DEFAULT 0,\n  last_study_day TEXT,                   \n  freezes INTEGER DEFAULT 0,             \n  lb_hidden INTEGER DEFAULT 0,           \n  last_nudge_day TEXT,\n  nudges_today INTEGER DEFAULT 0,                   \n  \n  sec_q1 TEXT, sec_a1 TEXT, sec_q2 TEXT, sec_a2 TEXT, sec_salt TEXT,\n  recover_fails INTEGER DEFAULT 0,\n  recover_lock_until INTEGER DEFAULT 0,\n  \n  reset_hash TEXT, reset_expires INTEGER DEFAULT 0,\n  created_at TEXT DEFAULT (datetime('now'))\n)",
  "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)",
@@ -29,7 +29,8 @@ const SCHEMA = [
  "CREATE INDEX IF NOT EXISTS idx_duels_from ON duels(from_id, status)",
  "CREATE INDEX IF NOT EXISTS idx_duels_to ON duels(to_id, status)",
  "CREATE TABLE IF NOT EXISTS friend_coins (to_id TEXT NOT NULL, from_id TEXT NOT NULL, day TEXT NOT NULL, coins INTEGER DEFAULT 0, PRIMARY KEY (to_id, from_id, day))",
- "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_fcode ON users(friend_code)"
+ "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_fcode ON users(friend_code)",
+ "CREATE TABLE IF NOT EXISTS flashcards (user_id TEXT NOT NULL, course_id TEXT NOT NULL, state TEXT, state_ts INTEGER DEFAULT 0, rec TEXT, PRIMARY KEY (user_id, course_id))"
 ];
 // Columns added after the first release. Each one is skipped if it already exists.
 const UPGRADES = [
