@@ -667,14 +667,15 @@ async function api(req, env, url) {
   if (fm) {
     const course = await ownCourse(env, fm[1], user.id);
     if (!course) return err("That subject wasn't found.", 404);
-    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
+    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open, open_state FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
     let rec = null; try { rec = JSON.parse(row?.rec || "null"); } catch {}
     const xpToday = rec?.day === day ? rec.xp + (rec.bonus || 0) : 0;
-    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [] });
+    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [], open_state: row?.open_state ? JSON.parse(row.open_state) : null });
     if (fm[2] === "/open" && method === "POST") { // Open-ended questions for this class
-      const list = openClean((await readBody(req)).open);
-      await env.DB.prepare("INSERT INTO flashcards (user_id, course_id, open) VALUES (?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET open = excluded.open")
-        .bind(user.id, course.id, JSON.stringify(list)).run();
+      const ob = await readBody(req), list = openClean(ob.open);
+      const os = ob.state && Array.isArray(ob.state.q) ? JSON.stringify({ q: ob.state.q.slice(0, 300).map((x) => String(x).slice(0, 50)), done: +ob.state.done || 0, total: +ob.state.total || 0 }) : null;
+      await env.DB.prepare("INSERT INTO flashcards (user_id, course_id, open, open_state) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET open = excluded.open, open_state = excluded.open_state")
+        .bind(user.id, course.id, JSON.stringify(list), os).run();
       return json({ open: list });
     }
     if (fm[2] === "/custom" && method === "POST") { // Manage cards: deleted / edited flashcards (never the words themselves)

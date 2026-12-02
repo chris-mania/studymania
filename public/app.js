@@ -2791,8 +2791,11 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
   try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   try { info = await api(`/fc/${id}`); } catch {}
   let have = info.open || [];
+  // Your place in the set, saved to the account (Continue / Restart, like flashcards).
+  let ost = info.open_state && info.open_state.q ? { ...info.open_state, q: info.open_state.q.filter((x) => have.some((o) => o.id === x)) } : null;
+  if (ost && !ost.q.length) ost = null;
   const here = location.hash;
-  const saveOpen = () => api(`/fc/${id}/open`, { method: "POST", body: { open: have } }).catch(() => toast("Couldn't save. Check your connection."));
+  const saveOpen = () => api(`/fc/${id}/open`, { method: "POST", body: { open: have, state: ost } }).catch(() => toast("Couldn't save. Check your connection."));
   const head = (t, sub2) => `${topbar(sub === "/go" || sub === "/make" ? `/open/${id}` : `/study/${id}`)}<div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Open-ended</div><h1 style="margin-top:4px">${t}</h1>${sub2 ? `<p class="muted">${sub2}</p>` : ""}</div>`;
 
   if (sub === "/make" || (!have.length && sub !== "/go")) {
@@ -2839,18 +2842,21 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
     app.innerHTML = `<div class="stack">${head("Open-ended", "Write your answer (or think it), then check it against the model answer.")}
       <div class="card"><div class="spread"><span>Questions</span><b>${have.length}</b></div>
         <div class="spread" style="margin-top:6px"><span>✅ Nailed · 🟡 Partly · ❌ Missed</span><b>${cnt("nailed")} · ${cnt("partly")} · ${cnt("missed")}</b></div></div>
-      <button class="btn primary block" id="o-go">Start</button>
+      ${ost ? `<button class="btn primary block" id="o-cont">Continue where I left off (${ost.done}/${ost.total})</button><button class="btn block" id="o-go">Restart (new order)</button>`
+        : `<button class="btn primary block" id="o-go">Start</button>`}
       <button class="btn block" id="o-more">+ Make more questions</button>
       <p class="muted small">Missed and partly ones come first next time.</p></div>`;
-    app.querySelector("#o-go").onclick = () => go(`/open/${id}/go`);
+    app.querySelector("#o-go").onclick = () => { ost = null; saveOpen(); go(`/open/${id}/go`); };
+    const oc = app.querySelector("#o-cont"); if (oc) oc.onclick = () => go(`/open/${id}/go`);
     app.querySelector("#o-more").onclick = () => go(`/open/${id}/make`);
     return;
   }
 
   if (!have.length) return go(`/open/${id}`);
   const rk = { missed: 0, partly: 1, "": 2, nailed: 3 };
-  let q = shuffle(have.slice()).sort((a, b) => rk[a.rate || ""] - rk[b.rate || ""]).map((o) => o.id), done = 0;
-  const total = q.length;
+  let q, done, total;
+  if (ost) ({ q, done, total } = { q: ost.q.slice(), done: ost.done, total: ost.total || ost.q.length });
+  else { q = shuffle(have.slice()).sort((a, b) => rk[a.rate || ""] - rk[b.rate || ""]).map((o) => o.id); done = 0; total = q.length; }
   let typed = "", shown = false;
   const draw = () => {
     if (location.hash !== here) return;
@@ -2878,9 +2884,10 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
     const sh = app.querySelector("#o-show");
     if (sh) sh.onclick = () => { shown = true; draw(); };
     app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
-      o.rate = b.dataset.r; saveOpen();
+      o.rate = b.dataset.r;
       const k = q.shift();
       if (o.rate === "missed" && q.length) q.splice(Math.min(q.length, Math.max(2, Math.round(q.length * 0.25))), 0, k); else done++;
+      ost = q.length ? { q: q.slice(), done, total } : null; saveOpen();
       typed = ""; shown = false; draw(); scrollTo(0, 0);
     }));
   };

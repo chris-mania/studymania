@@ -128,8 +128,8 @@ export async function localApi(path, method, body, day) {
     const c = d.courses.find((x) => x.id === fm[1]);
     if (!c) fail("That subject wasn't found.", 404);
     const f = (c.fc ||= {}), today = () => (f.rec?.day === day ? f.rec.xp + (f.rec.bonus || 0) : 0);
-    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP, custom: f.custom || null, open: f.open || [] };
-    if (fm[2] === "/open") { f.open = openClean(b.open); save(d); return { open: f.open }; }
+    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP, custom: f.custom || null, open: f.open || [], open_state: f.open_state || null };
+    if (fm[2] === "/open") { f.open = openClean(b.open); f.open_state = b.state && Array.isArray(b.state.q) ? { q: b.state.q, done: b.state.done || 0, total: b.state.total || 0 } : null; save(d); return { open: f.open }; }
     if (fm[2]) { f.custom = fcCustom(b.custom); save(d); return { custom: f.custom }; }
     let delta = 0, note = null;
     if ((b.ts || 0) >= (f.ts || 0)) { f.state = b.state ?? null; f.ts = b.ts || 0; }
