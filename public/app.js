@@ -2628,6 +2628,7 @@ const fcDeck = (d, cu, withHidden) => {
       out.push({ key: k.id, k, tag: k.topic || "", term: k.term, def: book, easy: book !== k.simple ? k.simple || "" : "", ex: k.example || "", vs: k.confuse ? `<b>Don't mix up:</b> ${esc(k.confuse)}` : "" });
     }
   }
+  for (const a of [...(cu?.added || [])].reverse()) out.unshift({ key: a.key, k: { id: a.key }, tag: "Your card", term: a.term, def: a.def, easy: "", ex: a.ex || "", vs: "", mine: true });
   for (const c of out) { const e = ed[c.key]; if (e) { c.edited = true; if (e.term) c.term = e.term; if (e.def != null) { c.def = e.def; c.easy = ""; } if (e.ex != null) c.ex = e.ex; } c.hidden = hid.has(c.key); }
   return withHidden ? out : out.filter((c) => !c.hidden);
 };
@@ -2637,7 +2638,7 @@ async function fcManage(id) {
   let raw, cu = {};
   try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   try { cu = (await api(`/fc/${id}`)).custom || {}; } catch {}
-  cu.hidden ||= []; cu.edits ||= {};
+  cu.hidden ||= []; cu.edits ||= {}; cu.added ||= [];
   const here = location.hash;
   let q = "", undo = null, undoT = 0, editing = null;
   const saveCu = () => api(`/fc/${id}/custom`, { method: "POST", body: { custom: cu } }).catch(() => toast("Couldn't save that change. Check your connection."));
@@ -2645,47 +2646,54 @@ async function fcManage(id) {
     if (location.hash !== here) return;
     const all = fcDeck(raw, cu, true), live = all.filter((c) => !c.hidden), nCh = cu.hidden.length + Object.keys(cu.edits).length;
     const ql = q.trim().toLowerCase(), list = ql ? live.filter((c) => (c.term + " " + c.def).toLowerCase().includes(ql)) : live;
-    const row = (c) => editing === c.key
-      ? `<div class="fcrow edit" data-k="${esc(c.key)}"><label class="lbl">Front (term)</label><input class="input" id="e-term" maxlength="120" value="${esc(c.term)}">
-          <label class="lbl">Back (definition)</label><textarea class="input" id="e-def" rows="3" maxlength="600">${esc(c.def)}</textarea>
-          <label class="lbl">Example</label><textarea class="input" id="e-ex" rows="2" maxlength="400">${esc(c.ex)}</textarea>
-          <p class="muted small">Only changes this flashcard. Your lessons keep the original word.</p>
-          <div class="fcrowbtns"><button class="btn primary" id="e-save">Save</button><button class="btn ghost" id="e-cancel">Cancel</button>${c.edited ? `<button class="btn ghost" id="e-orig">Use original</button>` : ""}</div></div>`
-      : `<div class="fcrow" data-k="${esc(c.key)}"><div class="grow"><b>${esc(c.term)}</b>${c.edited ? ` <span class="pill">edited</span>` : ""}<span class="muted small">${esc(c.def)}</span></div>
+    const form = (c, isNew) => `<div class="fcrow edit">${isNew ? `<b>New flashcard</b>` : ""}<label class="lbl">Front (term)</label><input class="input" id="e-term" maxlength="120" value="${esc(c.term)}" placeholder="Term">
+          <label class="lbl">Back (definition)</label><textarea class="input" id="e-def" rows="3" maxlength="600" placeholder="What it means">${esc(c.def)}</textarea>
+          <label class="lbl">Example <span class="muted">(optional)</span></label><textarea class="input" id="e-ex" rows="2" maxlength="400" placeholder="Leave blank if you don't want one">${esc(c.ex)}</textarea>
+          <p class="muted small">${isNew || c.mine ? "Only in your flashcards. It won't be added to your lessons." : "Only changes this flashcard. Your lessons keep the original word."}</p>
+          <div class="fcrowbtns"><button class="btn primary" id="e-save">${isNew ? "Add card" : "Save"}</button><button class="btn ghost" id="e-cancel">Cancel</button>${c.edited ? `<button class="btn ghost" id="e-orig">Use original</button>` : ""}</div></div>`;
+    const row = (c) => editing === c.key ? form(c)
+      : `<div class="fcrow" data-k="${esc(c.key)}"><div class="grow"><b>${esc(c.term)}</b>${c.mine ? ` <span class="pill">added</span>` : c.edited ? ` <span class="pill">edited</span>` : ""}<span class="muted small">${esc(c.def)}</span></div>
           <button class="fcib" data-edit="${esc(c.key)}" aria-label="Edit ${esc(c.term)}">✏️</button><button class="fcib del" data-del="${esc(c.key)}" aria-label="Delete ${esc(c.term)}">🗑️</button></div>`;
     app.innerHTML = `${topbar(`/cards/${id}`)}<div class="stack">
-      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div><h1 style="margin-top:4px">Manage cards</h1>
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div>
+      <div class="fmhead"><h1>Manage cards</h1><div class="fmtools"><button class="btn small primary" id="fm-add">+ Add</button>${nCh ? `<button class="btn small" id="fm-reset">↺ Reset</button>` : ""}</div></div>
       <p class="muted small">${plural(live.length, "card")} in your flashcards${cu.hidden.length ? ` · ${cu.hidden.length} deleted` : ""}. Changes here only affect flashcards, not your lessons.</p></div>
       <input class="input" id="fm-q" type="search" placeholder="Search cards" value="${esc(q)}">
-      <div class="fclist">${list.map(row).join("") || `<p class="muted">No cards match.</p>`}</div>
-      ${nCh ? `<button class="btn ghost block" id="fm-reset">↺ Redo flashcards (bring back everything)</button>` : ""}
+      <div class="fclist">${editing === "new" ? form({ term: "", def: "", ex: "" }, true) : ""}${list.map(row).join("") || `<p class="muted">No cards match.</p>`}</div>
     </div>
     ${undo ? `<div class="fcundo"><span>Deleted “${esc(undo.term)}”</span><button id="fm-undo">Undo</button></div>` : ""}`;
     const qi = app.querySelector("#fm-q");
     qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = app.querySelector("#fm-q"); n.focus(); n.setSelectionRange(pos, pos); };
     app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
       const k = b.dataset.del, c = all.find((x) => x.key === k);
-      if (!cu.hidden.includes(k)) cu.hidden.push(k);
-      undo = { key: k, term: c.term }; clearTimeout(undoT); undoT = setTimeout(() => { undo = null; draw(); }, 6000);
+      if (c.mine) { const i = cu.added.findIndex((a) => a.key === k); undo = { key: k, term: c.term, mine: cu.added[i], at: i }; cu.added.splice(i, 1); }
+      else { if (!cu.hidden.includes(k)) cu.hidden.push(k); undo = { key: k, term: c.term }; } clearTimeout(undoT); undoT = setTimeout(() => { undo = null; draw(); }, 6000);
       saveCu(); draw();
     }));
     app.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { editing = b.dataset.edit; draw(); app.querySelector("#e-term")?.focus(); }));
     const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
-    on("#fm-undo", () => { cu.hidden = cu.hidden.filter((k) => k !== undo.key); undo = null; clearTimeout(undoT); saveCu(); draw(); });
+    on("#fm-add", () => { editing = "new"; q = ""; draw(); app.querySelector("#e-term")?.focus(); });
+    on("#fm-undo", () => { if (undo.mine) cu.added.splice(undo.at, 0, undo.mine); else cu.hidden = cu.hidden.filter((k) => k !== undo.key); undo = null; clearTimeout(undoT); saveCu(); draw(); });
     on("#e-cancel", () => { editing = null; draw(); });
     on("#e-orig", () => { delete cu.edits[editing]; editing = null; saveCu(); draw(); });
     on("#e-save", () => {
-      const orig = fcDeck(raw, {}, true).find((c) => c.key === editing), v = (sel) => app.querySelector(sel).value.trim();
+      const v = (sel) => app.querySelector(sel).value.trim();
       const term = v("#e-term"), def = v("#e-def"), ex = v("#e-ex");
-      if (!term || !def) return toast("The front and back can't be empty.");
+      if (!term || !def) return toast("Add a term and a definition. The example is optional.");
+      const mine = editing === "new" ? null : cu.added.find((a) => a.key === editing);
+      if (editing === "new" || mine) {
+        if (mine) Object.assign(mine, { term, def, ex }); else cu.added.unshift({ key: "u-" + uid().slice(0, 12).replace(/[^\w-]/g, ""), term, def, ex });
+        const added = editing === "new"; editing = null; saveCu(); draw(); toast(added ? "Flashcard added." : "Flashcard saved."); return;
+      }
+      const orig = fcDeck(raw, {}, true).find((c) => c.key === editing);
       const e = {};
       if (term !== orig.term) e.term = term; if (def !== orig.def) e.def = def; if (ex !== orig.ex) e.ex = ex;
       Object.keys(e).length ? (cu.edits[editing] = e) : delete cu.edits[editing];
       editing = null; saveCu(); draw(); toast("Flashcard saved.");
     });
     on("#fm-reset", async () => {
-      if (!(await confirmSheet("Redo flashcards?", `Everything you deleted (${cu.hidden.length}) and edited (${Object.keys(cu.edits).length}) comes back the way it was. Your lessons aren't affected.`, "Redo flashcards"))) return;
-      cu = { hidden: [], edits: {} }; undo = null; await saveCu(); draw(); toast("All flashcards are back.");
+      if (!(await confirmSheet("Reset flashcards?", `Everything you deleted (${cu.hidden.length}) and edited (${Object.keys(cu.edits).length}) comes back the way it was.${cu.added.length ? ` Cards you added (${cu.added.length}) stay.` : ""} Your lessons aren't affected.`, "Reset flashcards"))) return;
+      cu = { hidden: [], edits: {}, added: cu.added }; undo = null; await saveCu(); draw(); toast("All flashcards are back.");
     });
   };
   draw();

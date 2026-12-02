@@ -429,5 +429,12 @@ export function fcCustom(cu) {
     for (const x in o) if (o[x] === undefined) delete o[x];
     if (Object.keys(o).length) edits[String(k).slice(0, 80)] = o;
   }
-  return { hidden, edits };
+  // Cards the person added themselves (term + definition required, example optional).
+  const added = [];
+  for (const c of (Array.isArray(cu?.added) ? cu.added : []).slice(0, 1000)) {
+    const term = str(c?.term, 120)?.trim(), def = str(c?.def, 600)?.trim();
+    if (!term || !def) continue;
+    added.push({ key: /^u-[\w-]{1,40}$/.test(c.key) ? c.key : "u-" + Math.random().toString(36).slice(2, 10), term, def, ex: str(c.ex, 400)?.trim() || "" });
+  }
+  return { hidden, edits, added };
 }

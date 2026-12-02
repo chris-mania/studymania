@@ -1495,7 +1495,7 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .fcman small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
 .fclist{display:flex;flex-direction:column;gap:8px;padding-bottom:80px}
 .fcrow{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px}
-.fcrow .grow{min-width:0}.fcrow .grow>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.fcrow .grow{min-width:0}.fcrow .grow>span.muted{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
 .fcrow .pill{font-size:11px;padding:1px 7px;vertical-align:middle}
 .fcib{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:var(--raised);font-size:17px;cursor:pointer}
 .fcib.del{background:var(--bad-soft)}
@@ -1505,3 +1505,5 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .fcundo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:14px;background:#2b3040;color:var(--fg);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:calc(100% - 32px)}
 .fcundo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fcundo button{background:none;border:0;color:var(--accent-text);font:inherit;font-weight:700;cursor:pointer;padding:4px 6px}
+.fmhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}.fmhead h1{margin:0}
+.fmtools{display:flex;gap:6px;flex:none}.fmtools .btn{padding:8px 12px;font-size:14px}
