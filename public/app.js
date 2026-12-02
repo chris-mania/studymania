@@ -1926,6 +1926,7 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
         <div><div class="kicker">Cram & review</div><p class="muted small" style="margin-top:2px">Only ${esc(c.name)} words. Anything you miss gets saved to your missed words.</p></div>
         <div class="cramgrid">
           <a class="cramtile" href="#/cram/${c.id}/rapid"><i>⚡</i><b>Rapid fire</b><span>Every word, weakest first</span></a>
+          <a class="cramtile" href="#/cards/${c.id}"><i>🃏</i><b>Flashcards</b><span>Flip, got it or still learning</span></a>
           <a class="cramtile" href="#/games/${c.id}"><i>🎮</i><b>Games</b><span>Falling Words · Match Rush · Sort It · T/F Blitz</span></a>
           <a class="cramtile ${missed ? "hot" : "off"}" href="#/missed/${c.id}"><i>🎯</i><b>Missed words</b><span>${missed ? `${missed} to fix` : "None yet"}</span></a>
           <button class="cramtile ${due ? "" : "off"}" id="c-review"><i>🔁</i><b>Review</b><span>${due ? `${due} due` : "Nothing due"}</span></button>
@@ -2598,6 +2599,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
     <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
     ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire: mostly your weak words, mixed with all the rest")}
+    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off, or restart in a new order" : "Flip each card. Textbook definition and an example on the back")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Falling Words, Match Rush, Sort It and True or False Blitz. A mix of your weak words and all the rest")}
     ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `All ${plural(r, "word")} that are due or that it's time to see again, weakest first` : "Nothing due right now. This opens rapid fire instead", r || ""); })()}
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
@@ -2607,6 +2609,119 @@ route(/^\/study\/([\w-]+)$/, (id) => {
   </div>`;
 });
 
+// ---------- Flashcards: flip, then "Got it" or "Still learning" ----------
+// All the words in one go (no rounds). "Still learning" sends the card back about 25% of the way down
+// what's left, and it doesn't count as done until you hit "Got it". New random order every time you start;
+// leave halfway and you can pick up where you were or restart in a new random order.
+const fcKey = (id) => `sm-fc-${id}`, fcOrderKey = (id) => `sm-fc-order-${id}`;
+const fcDeck = (d) => {
+  const out = [];
+  for (const k of d.cards) {
+    if (isPair(k)) { const ps = k.parts.filter((p) => p.term && (p.simple || p.example)); ps.forEach((p, i) => out.push({ key: `${k.id}:${i}`, k, p, others: ps.filter((o) => o !== p) })); }
+    else out.push({ key: k.id, k });
+  }
+  return out;
+};
+route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
+  setCurClass(id);
+  let raw, d;
+  try { raw = await loadCourse(id); d = learnedOnly(raw); } catch (e) { toast(e.message); return go("/"); }
+  const deck = fcDeck(d), byKey = new Map(deck.map((c) => [c.key, c]));
+  const saved = store.get(fcKey(id), null);
+  const savedQ = saved ? saved.q.filter((k) => byKey.has(k)) : [];
+  const fresh = () => {
+    const tricky = store.get(fcOrderKey(id), "rand") === "tricky";
+    const isT = (c) => isTricky(d.progress[c.k.id]);
+    const q = tricky ? shuffle(deck.filter(isT)).concat(shuffle(deck.filter((c) => !isT(c)))) : shuffle(deck.slice());
+    const S = { q: q.map((c) => c.key), done: 0, total: q.length, again: 0 };
+    store.set(fcKey(id), S); return S;
+  };
+  if (!going) {
+    const src = gameSrc(raw), ord = store.get(fcOrderKey(id), "rand"), allN = fcDeck(raw).length;
+    const learnedN = fcDeck({ cards: raw.cards.filter((k) => isLearned(raw, k)) }).length;
+    const opt = (attr, v, cur, title, small) => `<button type="button" class="gopt ${cur === v ? "on" : ""}" ${attr}="${v}" aria-pressed="${cur === v}"><i class="r" aria-hidden="true"></i><span>${title}<small>${small}</small></span></button>`;
+    const resume = savedQ.length && saved.total;
+    app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
+      <div>${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div><h1 style="margin-top:4px">Flip, then be honest</h1>
+      <p class="muted">"Still learning" brings the card back a little later. You're done when every card is "Got it".</p></div>
+      ${resume ? `<div class="card stack fcresume"><div><b>You were part way through</b><p class="muted small">${saved.done} of ${saved.total} cards done · ${plural(savedQ.length, "card")} left</p></div>
+        <button class="btn primary block" id="fc-cont">Continue where I left off</button>
+        <button class="btn block" id="fc-new">Restart in a new random order</button></div>` : ""}
+      <div class="gset">
+        <div class="gbox" role="group" aria-label="Which words?"><span class="gq">📚 Which words?</span>${opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "card")} from words I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${plural(allN, "card")} in this class, lesson or not`)}</div>
+        <div class="gbox" role="group" aria-label="Order"><span class="gq">🔀 Order</span>${opt("data-fo", "rand", ord, "Random", "new shuffle every time")}${opt("data-fo", "tricky", ord, "Tricky words first", "words you've missed before, then the rest")}</div>
+      </div>
+      ${resume ? "" : deck.length ? `<div class="footbtn"><button class="btn primary block" id="fc-start">Start ${plural(deck.length, "card")}</button></div>`
+        : `<p class="muted">No words yet with this pick. Choose "Whole study set" above.</p>`}
+    </div>`;
+    const restart = () => { fresh(); go(`/cards/${id}/go`); };
+    app.querySelectorAll("[data-gs]").forEach((b) => (b.onclick = () => { store.set(gameSrcKey(id), b.dataset.gs); render(); }));
+    app.querySelectorAll("[data-fo]").forEach((b) => (b.onclick = () => { store.set(fcOrderKey(id), b.dataset.fo); render(); }));
+    const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+    on("#fc-cont", () => go(`/cards/${id}/go`)); on("#fc-new", restart); on("#fc-start", restart);
+    return;
+  }
+  let S = savedQ.length ? { ...saved, q: savedQ } : fresh();
+  if (!S.q.length) return go(`/cards/${id}`);
+  const here = location.hash;
+  let flipped = false, easy = false;
+  const save = () => (S.q.length ? store.set(fcKey(id), S) : store.del(fcKey(id)));
+  const backOf = (c) => {
+    const k = c.k;
+    if (c.p) return `<div class="fcdef">${esc(c.p.simple || "")}</div>
+      ${c.p.example ? `<div class="fcex"><div class="lbl">Example</div>${esc(c.p.example)}</div>` : ""}
+      ${c.others.length ? `<div class="fcvs"><b>Not ${esc(c.others.map((o) => o.term).join(" or "))}</b>${c.others[0].simple ? ` · ${esc(c.others[0].term)}: ${esc(c.others[0].simple)}` : ""}</div>` : ""}`;
+    const book = k.definition || (k.answer && k.answer !== k.simple ? k.answer : "") || k.simple;
+    return `<div class="fcdef">${esc(book)}</div>
+      ${book !== k.simple ? (easy ? `<div class="fceasy"><div class="lbl">Easy version</div>${esc(k.simple)}</div>` : `<button class="fceasybtn" id="fc-easy">Show easy version</button>`) : ""}
+      ${k.example ? `<div class="fcex"><div class="lbl">Example</div>${esc(k.example)}</div>` : ""}
+      ${k.confuse ? `<div class="fcvs"><b>Don't mix up:</b> ${esc(k.confuse)}</div>` : ""}`;
+  };
+  const draw = (anim) => {
+    if (location.hash !== here) return;
+    if (!S.q.length) {
+      store.del(fcKey(id));
+      app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack fcend">${classTag(d.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div>
+        <h1>All ${plural(S.total, "card")} done</h1>
+        <div class="card"><div class="spread"><span>✓ Got it</span><b>${S.total}</b></div><div class="spread" style="margin-top:8px"><span>↺ "Still learning" taps</span><b>${S.again}</b></div></div>
+        <div class="footbtn stack"><button class="btn primary block" id="fc-re">Restart in a new random order</button><a class="btn ghost block" href="#/study/${id}">Done</a></div></div>`;
+      app.querySelector("#fc-re").onclick = () => { fresh(); S = store.get(fcKey(id)); render(); };
+      return;
+    }
+    const c = byKey.get(S.q[0]);
+    app.innerHTML = `<div class="fcwrap">
+      <div class="fctop"><a class="btn ghost small" href="#/cards/${id}" aria-label="Leave (your spot is saved)">✕</a><div class="bar grow"><i style="width:${(S.done / S.total) * 100}%"></i></div><span class="muted small">${S.done}/${S.total}</span></div>
+      <p class="muted small fcsaved">Your spot is saved if you leave.</p>
+      <div role="button" tabindex="0" class="fccard ${flipped ? "back" : ""} ${anim || ""}" id="fc-card" aria-label="${flipped ? "Card back. Tap to see the term" : "Tap to flip"}">
+        <span class="fctag">${esc(c.p ? c.k.term : c.k.topic || "")}</span>
+        ${flipped ? `<span class="fcterm sm">${esc(c.p ? c.p.term : c.k.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.p ? c.p.term : c.k.term)}</span></span>`}
+        <span class="fchint">${flipped ? "Tap to flip back" : "Tap to flip"}</span>
+      </div>
+      <div class="fcbtns"><button class="btn fcstill" id="fc-still">↺ Still learning</button><button class="btn fcgot" id="fc-got">Got it ✓</button></div>
+    </div>`;
+    const card = app.querySelector("#fc-card");
+    card.onclick = (e) => { if (e.target.closest("#fc-easy")) { easy = true; return draw(); } flipped = !flipped; draw("flip"); };
+    app.querySelector("#fc-got").onclick = () => next(true);
+    app.querySelector("#fc-still").onclick = () => next(false);
+  };
+  const next = (ok) => {
+    const k = S.q.shift();
+    if (ok) S.done++;
+    else { S.again++; const at = Math.min(S.q.length, Math.max(2, Math.round(S.q.length * 0.25))); S.q.splice(at, 0, k); }
+    flipped = false; easy = false; save(); draw(ok ? "outr" : "outl");
+  };
+  const key = (e) => {
+    if (location.hash !== here) return document.removeEventListener("keydown", key);
+    if (e.key === " " || e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); flipped = !flipped; draw("flip"); }
+    else if (e.key === "ArrowRight") next(true); else if (e.key === "ArrowLeft") next(false);
+  };
+  document.addEventListener("keydown", key);
+  // swipe: right = Got it, left = Still learning
+  let sx = null;
+  app.ontouchstart = (e) => { sx = e.target.closest("#fc-card") ? e.touches[0].clientX : null; };
+  app.ontouchend = (e) => { if (sx == null || location.hash !== here) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 70) next(dx > 0); };
+  draw();
+});
 // ---------- cram: rapid fire, speed round, missed words (one subject at a time) ----------
 route(/^\/cram\/([\w-]+)\/(rapid|speed|missed|tricky|new)$/, async (id, mode) => {
   setCurClass(id);

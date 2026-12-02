@@ -413,6 +413,7 @@ details summary{list-style:revert}
 .o-exam .no-icon{background:var(--good-soft)}
 .o-miss .no-icon{background:var(--bad-soft)} .o-miss .no-badge{background:var(--bad-soft);color:var(--bad)}
 .o-speed .no-icon{background:var(--gold-soft)}
+.o-cards .no-icon{background:var(--accent-soft)}
 .lb-rank b.small{font-size:18px;color:var(--fg)}
 /* lessons left today, one chip per class */
 .classchips{display:flex;flex-wrap:wrap;gap:8px}
@@ -1458,3 +1459,30 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 
 .cele.offline{gap:12px;max-width:420px;margin:0 auto}
 .offsteps{text-align:left;margin:0;padding:12px 14px 12px 34px;background:var(--surface);border-radius:16px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.4}
+/* Flashcards */
+.fcwrap{display:flex;flex-direction:column;gap:10px;min-height:calc(100dvh - 40px);padding-bottom:12px}
+.fctop{display:flex;align-items:center;gap:10px}.fctop .bar{margin:0}
+.fcsaved{margin:-4px 0 0;text-align:center}
+.fccard{flex:1;min-height:340px;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;text-align:left;background:var(--surface);color:var(--fg);border:2px solid var(--line);border-bottom-width:5px;border-radius:22px;padding:18px;font:inherit;cursor:pointer;position:relative;touch-action:pan-y}
+.fctag{font-size:12px;color:var(--muted)}
+.fcfront{flex:1;display:flex;align-items:center;justify-content:center;text-align:center}
+.fcterm{font-family:var(--display);font-weight:600;font-size:32px;line-height:1.15;overflow-wrap:anywhere}
+.fcterm.sm{font-size:17px;color:var(--accent-text);margin:10px 0 6px}
+.fcback{display:flex;flex-direction:column;gap:10px}
+.fcdef{font-size:18px;line-height:1.45;font-weight:700}
+.fcex,.fceasy{background:var(--raised);border-radius:14px;padding:10px 12px;font-size:15px;line-height:1.4}
+.fcex .lbl,.fceasy .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.fceasy{border:1px dashed var(--line)}
+.fceasybtn{align-self:flex-start;background:var(--accent-soft);color:var(--accent-text);border:0;border-radius:20px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.fcvs{background:var(--bad-soft);border-radius:12px;padding:9px 11px;font-size:14px;line-height:1.35}
+.fchint{margin-top:auto;padding-top:12px;text-align:center;font-size:13px;color:var(--muted)}
+.fcbtns{display:flex;gap:10px;position:sticky;bottom:0;background:var(--bg);padding-top:6px}
+.fcbtns .btn{flex:1;font-size:16px;padding:14px 8px}
+.fcstill{background:var(--flame-soft);color:var(--flame);border-color:var(--flame)}
+.fcgot{background:var(--good-soft);color:var(--good);border-color:var(--good)}
+.fccard.flip{animation:fcFlip .28s ease-out}
+.fccard.outr{animation:fcInR .22s ease-out}.fccard.outl{animation:fcInL .22s ease-out}
+@keyframes fcFlip{0%{transform:perspective(900px) rotateY(80deg)}100%{transform:none}}
+@keyframes fcInR{0%{transform:translateX(-40px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes fcInL{0%{transform:translateX(40px);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.fccard.flip,.fccard.outr,.fccard.outl{animation:none}}
