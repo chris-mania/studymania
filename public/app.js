@@ -2664,7 +2664,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   let S = savedQ.length ? { ...saved, q: savedQ } : fresh();
   if (!S.q.length) return go(`/cards/${id}`);
   const here = location.hash;
-  let flipped = false, easy = false;
+  let flipped = false, easy = false, hist = [];
   const save = () => (S.q.length ? store.set(fcKey(id), S) : store.del(fcKey(id)));
   const backOf = (c) => {
     const k = c.k;
@@ -2691,7 +2691,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
     const c = byKey.get(S.q[0]);
     app.innerHTML = `<div class="fcwrap">
       <div class="fctop"><a class="btn ghost small" href="#/cards/${id}" aria-label="Leave (your spot is saved)">✕</a><div class="bar grow"><i style="width:${(S.done / S.total) * 100}%"></i></div><span class="muted small">${S.done}/${S.total}</span></div>
-      <p class="muted small fcsaved">Your spot is saved if you leave.</p>
+      <div class="fcsub"><button class="fcback1" id="fc-back" ${hist.length ? "" : "disabled"}>‹ Back</button><span class="muted small">Your spot is saved if you leave.</span></div>
       <div role="button" tabindex="0" class="fccard ${flipped ? "back" : ""} ${anim || ""}" id="fc-card" aria-label="${flipped ? "Card back. Tap to see the term" : "Tap to flip"}">
         <span class="fctag">${esc(c.p ? c.k.term : c.k.topic || "")}</span>
         ${flipped ? `<span class="fcterm sm">${esc(c.p ? c.p.term : c.k.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.p ? c.p.term : c.k.term)}</span></span>`}
@@ -2703,8 +2703,12 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
     card.onclick = (e) => { if (e.target.closest("#fc-easy")) { easy = true; return draw(); } flipped = !flipped; draw("flip"); };
     app.querySelector("#fc-got").onclick = () => next(true);
     app.querySelector("#fc-still").onclick = () => next(false);
+    app.querySelector("#fc-back").onclick = back;
   };
+  // Back: undo the last Got it / Still learning and show that card again (no "are you sure?" pop-ups).
+  const back = () => { if (!hist.length) return; S = hist.pop(); flipped = false; easy = false; save(); draw("outl"); };
   const next = (ok) => {
+    hist.push({ ...S, q: S.q.slice() }); if (hist.length > 50) hist.shift();
     const k = S.q.shift();
     if (ok) S.done++;
     else { S.again++; const at = Math.min(S.q.length, Math.max(2, Math.round(S.q.length * 0.25))); S.q.splice(at, 0, k); }
@@ -2713,7 +2717,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   const key = (e) => {
     if (location.hash !== here) return document.removeEventListener("keydown", key);
     if (e.key === " " || e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); flipped = !flipped; draw("flip"); }
-    else if (e.key === "ArrowRight") next(true); else if (e.key === "ArrowLeft") next(false);
+    else if (e.key === "ArrowRight") next(true); else if (e.key === "ArrowLeft") next(false); else if (e.key === "Backspace") back();
   };
   document.addEventListener("keydown", key);
   // swipe: right = Got it, left = Still learning
