@@ -97,6 +97,11 @@ export async function localApi(path, method, body, day) {
     if (sub === "/finish" && method === "POST") { c.archived = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (!sub && method === "DELETE") { d.courses = d.courses.filter((x) => x !== c); save(d); return { ok: true }; }
     if (sub === "/cards" && method === "POST") { const r = addContent(c, b.cards, b.questions, day); save(d); return r; }
+    if (sub === "/update-cards" && method === "POST") {
+      let n = 0;
+      for (const raw of b.cards || []) { const k = c.cards.find((x) => x.id === String(raw.id)), cc = cleanCard(raw); if (k && cc) { const { topic, added_day } = k; Object.assign(k, cc, { topic, added_day }); n++; } }
+      save(d); return { ok: true, updated: n };
+    }
     if (sub === "/delete-cards" && method === "POST") {
       const ids = new Set((b.ids || []).map(String));
       c.cards = c.cards.filter((k) => !ids.has(k.id));

@@ -490,6 +490,21 @@ async function api(req, env, url) {
       const b = await readBody(req);
       return json(await insertContent(env, course.id, user.id, b.cards, b.questions, day));
     }
+    if (sub === "/update-cards" && method === "POST") {
+      // Fix my study set: correct a word's text in place. Same id, so progress, reviews, flashcard edits all stay.
+      const b = await readBody(req);
+      const stmts = [];
+      for (const raw of (Array.isArray(b.cards) ? b.cards : []).slice(0, 500)) {
+        const c = cleanCard(raw), cid = String(raw?.id || "");
+        if (!c || !cid) continue;
+        stmts.push(env.DB.prepare(`UPDATE cards SET term = ?, full = ?, definition = ?, simple = ?, hook = ?, example = ?, answer = ?, traps = ?, confuse = ?, related = ?, formula = ?, question = ?, parts = ?, scenario = ?
+            WHERE id = ? AND course_id = ?`)
+          .bind(c.term, c.full, c.definition, c.simple, c.hook, c.example, c.answer, JSON.stringify(c.traps), c.confuse, JSON.stringify(c.related), c.formula, c.question,
+            c.parts?.length ? JSON.stringify(c.parts) : null, c.scenario || null, cid, course.id));
+      }
+      await runBatch(env, stmts);
+      return json({ ok: true, updated: stmts.length });
+    }
     if (sub === "/known" && method === "POST") {
       // Check lessons off as "already studied" (or undo). Counts as learned before today.
       const b = await readBody(req);

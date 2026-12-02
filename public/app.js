@@ -1,5 +1,5 @@
 /* Study Mania — app screens */
-import { openClean, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
+import { openClean, cleanCard, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
 import { THANKS, THANKS_GIFT, MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
@@ -1934,6 +1934,7 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
           <a class="cramtile" href="#/add/${c.id}"><i>➕</i><b>Add more</b><span>New notes or slides</span></a>
         </div>
       </div>
+      <a class="fixbtn" href="#/fix/${c.id}"><span>🔧 <b>Fix wrong info</b><small>Check your words against your real notes</small></span><span aria-hidden="true">›</span></a>
       <h3>Lessons</h3>
       <p class="muted small" style="margin-top:-6px"><b>✓</b> marks a lesson you already know. <b>✎ Edit</b> opens a lesson's words so you can remove any you don't need (nothing is deleted until you choose). Your plan re-adjusts either way.</p>
       ${d.lessons.map((l, i) => {
@@ -2633,6 +2634,156 @@ const fcDeck = (d, cu, withHidden) => {
   for (const c of out) { const e = ed[c.key]; if (e) { c.edited = true; if (e.term) c.term = e.term; if (e.def != null) { c.def = e.def; c.easy = ""; } if (e.ex != null) c.ex = e.ex; } c.hidden = hid.has(c.key); }
   return withHidden ? out : out.filter((c) => !c.hidden);
 };
+// ---------- Fix my study set: check the words against your real notes (keep / fix / remove / new) ----------
+// Nothing changes until you approve it. Fixed words keep their id, so progress and reviews stay; new words
+// start unlearned and go into your lessons; removed words go away with their progress.
+function fixPrompt(raw) {
+  const ids = {}, lines = raw.cards.map((k, i) => {
+    const w = "w" + (i + 1); ids[w] = k.id;
+    const parts = isPair(k) ? ` [parts: ${k.parts.map((p) => `${p.term} = ${p.simple || ""}`).join(" | ")}]` : "";
+    return `${w} | ${k.topic || ""} | ${k.term} | ${(k.definition || k.simple || "").slice(0, 260)}${parts}`;
+  });
+  const sp = window.STUDY_PROMPT || "", a = sp.indexOf("CARD FIELDS"), b = sp.indexOf("EXAM QUESTIONS");
+  const fields = a > 0 && b > a ? sp.slice(a, b).trim() : "";
+  const text = `You are checking a student's study set for Study Mania, a study app. Some words in it came from another source (like Quizlet or old notes) and MIGHT be wrong. Compare every word against MY REAL NOTES (pasted or attached below this prompt: my class notes, slides or study guide).
+
+THE MOST IMPORTANT RULE: DON'T CHANGE GOOD WORDS. I have already studied many of these, and every word you change or remove I have to deal with again.
+- Mark a word "keep" unless it is actually WRONG. Different wording is NOT wrong. A shorter or longer definition is NOT wrong. Style is NOT wrong.
+- If my notes simply don't mention a word, KEEP it (my notes might not cover everything), unless it clearly isn't part of this subject.
+- Only "fix" a word if its meaning, example or details contradict my notes, or are factually wrong. Keep the same "term" unless the term itself is misspelled or wrong.
+- Only "remove" a word if it is wrong in a way that can't be fixed, or clearly doesn't belong in this class (a different subject, made up, or a duplicate of another word).
+- Only add "new" words for things in my notes that could be on the exam and aren't in the list yet (not even under another name). If I attached SLIDES, only add what I could be tested on: key terms, concepts, formulas, processes, look-alike ideas. Skip title slides, agendas, intros, stories and filler. Don't add a word that is already in the list.
+- If no notes are pasted or attached, reply only: "Please paste or attach your notes." Don't guess.
+
+MY CURRENT WORDS (id | topic | term | current definition):
+${lines.join("\n")}
+
+WHAT TO SEND BACK
+1. "fix": one entry for each word you fix. Use its id ("w12"), a short "why" (what was wrong, max 15 words), and the FULL corrected card with every card field below, so the quiz answers match the corrected meaning. Keep its "topic" the same.
+2. "remove": one entry for each word to remove: its "id" and a short "why".
+3. "cards": the NEW words only, as full cards with every card field below. Use one of my existing topic names when it fits, otherwise a short new topic in the order of my notes.
+4. Words you keep: don't send them at all.
+5. If nothing needs changing, send empty lists.
+
+${fields}
+
+HOW TO REPLY (an app reads your reply automatically, so the format must be exact)
+- Put the whole reply in ONE code block that starts with \`\`\`json and ends with \`\`\`. Nothing before or after it.
+- Valid JSON only: straight double quotes, no trailing commas, no comments, no line breaks inside text. Inside text use ' instead of ".
+- Exact shape:
+\`\`\`json
+{"fix":[{"id":"w12","why":"Definition said X but notes say Y","topic":"","term":"","full":"","definition":"","simple":"","example":"","scenario":"","hook":"","answer":"","traps":["","",""],"confuse":"","related":[],"formula":"","question":"","parts":[]}],
+"remove":[{"id":"w5","why":"Not part of this class"}],
+"cards":[{"topic":"","term":"","full":"","definition":"","simple":"","example":"","scenario":"","hook":"","answer":"","traps":["","",""],"confuse":"","related":[],"formula":"","question":"","parts":[]}]}
+\`\`\`
+
+MY REAL NOTES:
+`;
+  return { text, ids };
+}
+// Reads the AI's reply, forgiving the usual copy junk (same clean-up as open-ended questions).
+function fixParse(txt, ids, raw) {
+  const ent = { "&quot;": '"', "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&#39;": "'", "&apos;": "'" };
+  const clean = (t) => t.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d))
+    .replace(/&[a-z]+;/gi, (m) => ent[m.toLowerCase()] ?? m).replace(/ /g, " ").replace(/\\[ \t]*\r?\n/g, "\n").replace(/\\([\[\]_*#>~`|{}+.!-])/g, "$1").replace(/,\s*([}\]])/g, "$1");
+  const quotes = (t) => t.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'");
+  const cut = (t) => { const a = t.indexOf("{"), b = t.lastIndexOf("}"); return a < 0 || b < a ? "" : t.slice(a, b + 1); };
+  const s = String(txt || "");
+  if (/please paste or attach your notes/i.test(s) && !cut(s)) throw new Error("The AI didn't get your notes. Attach or paste them under the prompt and send again.");
+  let j = null;
+  for (const t of [s, clean(s), quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
+  if (!j) throw new Error("The AI's reply got cut off or has a typo. Tap the Copy button on its code box and paste again, or ask it to \"send the full JSON again\".");
+  const byId = new Map(raw.cards.map((k) => [k.id, k])), seen = new Set();
+  const fix = [], remove = [];
+  for (const f of Array.isArray(j.fix) ? j.fix : []) {
+    const cid = ids[String(f?.id || "").trim()], old = byId.get(cid);
+    if (!old || seen.has(cid)) continue;
+    const c = cleanCard({ ...f, topic: old.topic });
+    if (!c) continue;
+    // A "fix" that doesn't really change anything is just a keep.
+    const same = c.term === old.term && (c.definition || c.simple).trim() === (old.definition || old.simple || "").trim() && (!c.example || c.example === (old.example || ""));
+    if (same) continue;
+    seen.add(cid); fix.push({ id: cid, old, card: c, why: String(f.why || "").slice(0, 160) });
+  }
+  for (const r of Array.isArray(j.remove) ? j.remove : []) {
+    const cid = ids[String(r?.id || "").trim()], old = byId.get(cid);
+    if (!old || seen.has(cid)) continue;
+    seen.add(cid); remove.push({ id: cid, old, why: String(r.why || "").slice(0, 160) });
+  }
+  const have = new Set(raw.cards.map((k) => k.term.toLowerCase().trim()));
+  const added = (Array.isArray(j.cards) ? j.cards : []).map((c) => cleanCard(c)).filter((c) => c && !have.has(c.term.toLowerCase().trim()) && have.add(c.term.toLowerCase().trim()));
+  return { fix, remove, added, keep: raw.cards.length - fix.length - remove.length };
+}
+route(/^\/fix\/([\w-]+)$/, async (id) => {
+  setCurClass(id);
+  let raw;
+  try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  const here = location.hash, P = fixPrompt(raw);
+  let R = null, pasted = "";
+  const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+  const draw = () => {
+    if (location.hash !== here) return;
+    if (!R) {
+      app.innerHTML = `${topbar(`/c/${id}`)}<div class="stack">
+        <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Fix my study set</div><h1 style="margin-top:4px">Check your words against your real notes</h1>
+        <p class="muted">For when some words came from somewhere else (like Quizlet or old notes) and might be wrong. Your AI compares all ${plural(raw.cards.length, "word")} to your notes. <b>Good words aren't touched</b>, so you don't relearn anything. You approve every change before it happens.</p></div>
+        <div class="card stack"><b>1. Copy the prompt</b>
+          <p class="muted small">It already has all your current words in it.</p>
+          <button class="btn primary block" id="fx-copy">📋 Copy prompt</button></div>
+        <div class="card stack"><b>2. Paste it into ChatGPT, Claude or Gemini, and attach your real notes</b>
+          <ul class="fxlist small">
+            <li><b>Best:</b> your professor's slides, your own class notes, or the official study guide for this exam.</li>
+            <li>Attach the files (PDF, PowerPoint, photos) or paste the text right under the prompt.</li>
+            <li>Slides are fine: the AI only adds things you could be tested on, not every line.</li>
+            <li>Don't attach the Quizlet set you're checking. That's what's being checked.</li>
+          </ul></div>
+        <div class="card stack"><b>3. Paste the AI's whole reply here</b>
+          <p class="muted small">Tip: tap the <b>Copy</b> button on the AI's code box, then paste.</p>
+          <textarea id="fx-paste" rows="5" placeholder='Paste the reply (it starts with {"fix":'>${esc(pasted)}</textarea>
+          <button class="btn primary block" id="fx-check">Review changes</button></div>
+      </div>`;
+      on("#fx-copy", async () => { try { await navigator.clipboard.writeText(P.text); toast("Prompt copied. Paste it into your AI and attach your notes."); } catch { promptSheet(P.text); } });
+      const ta = app.querySelector("#fx-paste"); ta.oninput = () => (pasted = ta.value);
+      on("#fx-check", () => { try { R = fixParse(pasted, P.ids, raw); } catch (e) { return toast(e.message); } R.fix.forEach((f) => (f.on = true)); R.remove.forEach((f) => (f.on = true)); R.added.forEach((f) => (f.on = true)); draw(); scrollTo(0, 0); });
+      return;
+    }
+    const nothing = !R.fix.length && !R.remove.length && !R.added.length;
+    const box = (kind, i, on) => `<input type="checkbox" class="fxck" data-k="${kind}" data-i="${i}" ${on ? "checked" : ""} aria-label="Include this change">`;
+    const n = { fix: R.fix.filter((x) => x.on).length, remove: R.remove.filter((x) => x.on).length, added: R.added.filter((x) => x.on).length };
+    app.innerHTML = `${topbar(`/c/${id}`)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Fix my study set</div><h1 style="margin-top:4px">${nothing ? "Everything checks out" : "Review the changes"}</h1>
+      <p class="muted">${nothing ? "Your AI didn't find anything wrong. Nothing was changed." : "Uncheck anything you don't want. Nothing changes until you tap Apply."}</p></div>
+      <div class="fxsum"><span>✅ ${R.keep} kept</span><span>✏️ ${R.fix.length} fixed</span><span>🗑️ ${R.remove.length} removed</span><span>➕ ${R.added.length} new</span></div>
+      <p class="muted small">✅ Kept words aren't touched: same progress, nothing to relearn.</p>
+      ${R.fix.length ? `<h3>✏️ Fix (${R.fix.length})</h3><p class="muted small" style="margin-top:-6px">You keep your progress on these. Only the wording changes.</p>
+        ${R.fix.map((f, i) => `<label class="fxrow">${box("fix", i, f.on)}<div class="grow"><b>${esc(f.card.term)}</b>${f.card.term !== f.old.term ? ` <span class="muted small">(was ${esc(f.old.term)})</span>` : ""}
+          ${f.why ? `<div class="fxwhy">${esc(f.why)}</div>` : ""}
+          <div class="fxold"><span class="lbl">Before</span>${esc(f.old.definition || f.old.simple || "")}</div>
+          <div class="fxnew"><span class="lbl">After</span>${esc(f.card.definition || f.card.simple)}</div></div></label>`).join("")}` : ""}
+      ${R.remove.length ? `<h3>🗑️ Remove (${R.remove.length})</h3><p class="muted small" style="margin-top:-6px">Your progress on these goes away with them. Uncheck any you want to keep.</p>
+        ${R.remove.map((f, i) => `<label class="fxrow">${box("remove", i, f.on)}<div class="grow"><b>${esc(f.old.term)}</b>${f.why ? `<div class="fxwhy">${esc(f.why)}</div>` : ""}<div class="muted small">${esc(f.old.simple || "")}</div></div></label>`).join("")}` : ""}
+      ${R.added.length ? `<h3>➕ New (${R.added.length})</h3><p class="muted small" style="margin-top:-6px">These start as new words and go into your upcoming lessons.</p>
+        ${R.added.map((c, i) => `<label class="fxrow">${box("added", i, c.on)}<div class="grow"><b>${esc(c.term)}</b> <span class="muted small">· ${esc(c.topic)}</span><div class="muted small">${esc(c.simple)}</div></div></label>`).join("")}` : ""}
+      <div class="footbtn stack">${nothing ? `<a class="btn primary block" href="#/c/${id}">Done</a>` : `<button class="btn primary block" id="fx-apply" ${n.fix + n.remove + n.added ? "" : "disabled"}>Apply ${plural(n.fix + n.remove + n.added, "change")}</button>`}
+        <button class="btn ghost block" id="fx-back">Back</button></div>
+    </div>`;
+    app.querySelectorAll(".fxck").forEach((c) => (c.onchange = () => { R[c.dataset.k][+c.dataset.i].on = c.checked; const y = scrollY; draw(); scrollTo(0, y); }));
+    on("#fx-back", () => { R = null; draw(); });
+    on("#fx-apply", async () => {
+      const btn = app.querySelector("#fx-apply"); btn.disabled = true; btn.textContent = "Saving…";
+      const fx = R.fix.filter((x) => x.on), rm = R.remove.filter((x) => x.on), ad = R.added.filter((x) => x.on);
+      try {
+        if (fx.length) await api(`/courses/${id}/update-cards`, { method: "POST", body: { cards: fx.map((f) => ({ ...f.card, id: f.id })) } });
+        if (rm.length) await api(`/courses/${id}/delete-cards`, { method: "POST", body: { ids: rm.map((f) => f.id) } });
+        if (ad.length) await api(`/courses/${id}/cards`, { method: "POST", body: { cards: ad, questions: [] } });
+      } catch (e) { btn.disabled = false; btn.textContent = "Try again"; return toast(e.message || "Couldn't save. Check your connection and try again."); }
+      delete courseCache[id]; await loadMe(true).catch(() => {});
+      toast([fx.length && `${fx.length} fixed`, rm.length && `${rm.length} removed`, ad.length && `${ad.length} added`].filter(Boolean).join(" · ") + ". Your plan is updated.");
+      go(`/c/${id}`);
+    });
+  };
+  draw();
+});
 // ---------- Manage cards: see every flashcard, edit or delete (flashcards only, never the lesson words) ----------
 async function fcManage(id) {
   setCurClass(id);
