@@ -2738,8 +2738,17 @@ ${have.slice(-80).map((o) => `  * ${o.q.slice(0, 140)}`).join("\n")}` : ""}${hav
 - "points": the 2-4 KEY POINTS a good answer must include. Each point has "p" (the point, short) and "alts": 3-6 short words or phrases a student might use to say that point (synonyms, abbreviations, everyday wording, e.g. for "holding cost": "holding cost", "storage cost", "carrying cost", "cost to keep inventory").
 - "words": the study words this question is about, spelled exactly like in the list.
 
-Reply with ONLY this JSON (no other text, no markdown):
-{"open":[{"type":"explain|spot|apply|compare","q":"question","answer":"model answer","points":[{"p":"key point","alts":["...","..."]}],"words":["Term"]}]}`;
+HOW TO REPLY (very important, an app reads your reply automatically, so the format must be exact):
+1. Put the whole reply inside ONE code block that starts with \`\`\`json and ends with \`\`\`, so the student can tap the Copy button. Write nothing before or after the code block.
+2. It must be valid JSON: straight double quotes (") only, no curly quotes, no trailing commas, no comments, no line breaks inside a text value. If a text value needs a double quote, write \\" instead.
+3. Use exactly these keys and nothing else: "open", "type", "q", "answer", "points", "p", "alts", "words".
+4. "type" must be exactly one of: "explain", "spot", "apply", "compare".
+5. Write all ${opt.n} questions. Don't stop early, don't add "..." and don't say "and so on".
+
+Exact shape (this example has 1 question; yours has ${opt.n}):
+\`\`\`json
+{"open":[{"type":"explain","q":"The question?","answer":"The model answer.","points":[{"p":"First key point","alts":["way to say it","another way","short version"]},{"p":"Second key point","alts":["way to say it","another way"]}],"words":["Term from the list"]}]}
+\`\`\``;
 }
 // Gentle check: which key points does a typed answer seem to mention? Forgives typos (1-2 letters off).
 const _norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
@@ -2756,10 +2765,20 @@ function openHit(text, point) {
   const ws = _norm(text);
   return [point.p, ...point.alts].some((ph) => { const need = _norm(ph).filter((w) => !STOP.has(w)); return need.length && need.every((n) => ws.some((w) => _near(w, n))); });
 }
+// Copying an AI reply as rich text can add junk (a "\" at each line end, &#x20; for spaces, \_ escapes,
+// curly quotes, trailing commas). Try the paste as-is, then cleaned up, then with quotes fixed too.
 function openParse(txt) {
-  const s = String(txt || ""), a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a < 0 || b < a) throw new Error("That doesn't look like the AI's answer. Copy its whole reply and paste it here.");
-  let j; try { j = JSON.parse(s.slice(a, b + 1)); } catch { throw new Error("The AI's reply got cut off or has a typo. Ask it to \"send the full JSON again\" and paste that."); }
+  const ent = { "&quot;": '"', "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&#39;": "'", "&apos;": "'" };
+  const clean = (t) => t.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d))
+    .replace(/&[a-z]+;/gi, (m) => ent[m.toLowerCase()] ?? m).replace(/\u00a0/g, " ").replace(/\\[ \t]*\r?\n/g, "\n").replace(/\\([\[\]_*#>~`|{}+.!-])/g, "$1")
+    .replace(/,\s*([}\]])/g, "$1");
+  const quotes = (t) => t.replace(/[\u201c\u201d\u201e\u2033]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  const cut = (t) => { const a = t.indexOf("{"), b = t.lastIndexOf("}"); return a < 0 || b < a ? null : t.slice(a, b + 1); };
+  const s = String(txt || "");
+  if (!cut(s)) throw new Error("That doesn't look like the AI's answer. Copy its whole reply and paste it here.");
+  let j = null;
+  for (const t of [s, clean(s), quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
+  if (!j) throw new Error("The AI's reply got cut off or has a typo. Tap the Copy button on the AI's code box and paste again, or ask it to \"send the full JSON again\".");
   const list = openClean(j.open || j.questions || j);
   if (!list.length) throw new Error("No questions found in that reply.");
   return list;
@@ -2791,6 +2810,7 @@ route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
           <button class="btn primary block" id="o-copy">📋 Copy prompt</button>
           <p class="muted small">Optional: paste some of your notes under it in the AI chat for even better questions. Bigger batches can take the AI a minute.</p></div>
         <div class="card stack"><b>3. Paste the AI's whole reply here</b>
+          <p class="muted small">Tip: tap the <b>Copy</b> button on the AI's code box (top right of the box), then paste here.</p>
           <textarea id="o-paste" rows="5" placeholder='Paste the reply (it starts with {"open":'></textarea>
           <button class="btn primary block" id="o-add">Add questions</button></div>
       </div>`;
