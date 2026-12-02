@@ -2692,7 +2692,9 @@ async function fcManage(id) {
       editing = null; saveCu(); draw(); toast("Flashcard saved.");
     });
     on("#fm-reset", async () => {
-      if (!(await confirmSheet("Reset flashcards?", `Everything you deleted (${cu.hidden.length}) and edited (${Object.keys(cu.edits).length}) comes back the way it was.${cu.added.length ? ` Cards you added (${cu.added.length}) stay.` : ""} Your lessons aren't affected.`, "Reset flashcards"))) return;
+      const nDel = all.filter((c) => c.hidden).length, nEd = all.filter((c) => c.edited && !c.mine).length;
+      const what = [nDel ? `bring back ${plural(nDel, "deleted card")}` : "", nEd ? `undo your edits on ${plural(nEd, "card")}` : ""].filter(Boolean).join(" and ") || "reset your flashcards";
+      if (!(await confirmSheet("Are you sure?", `This will ${what}. ${cu.added.length ? `Cards you added (${cu.added.length}) stay. ` : ""}Your lessons aren't affected.`, nDel ? `Yes, bring back ${plural(nDel, "card")}` : "Yes, reset", { danger: true }))) return;
       cu = { hidden: [], edits: {}, added: cu.added }; undo = null; await saveCu(); draw(); toast("All flashcards are back.");
     });
   };
