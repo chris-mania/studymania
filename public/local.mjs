@@ -1,6 +1,6 @@
 // No-account mode: the same API as the server, but everything lives in this browser.
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "./pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins } from "./shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins, fcCustom } from "./shared.mjs";
 
 const KEY = "sm-guest-data";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -123,12 +123,13 @@ export async function localApi(path, method, body, day) {
       save(d); return { ok: true };
     }
   }
-  const fm = path.match(/^\/fc\/([\w-]+)$/);
+  const fm = path.match(/^\/fc\/([\w-]+)(\/custom)?$/);
   if (fm) {
     const c = d.courses.find((x) => x.id === fm[1]);
     if (!c) fail("That subject wasn't found.", 404);
     const f = (c.fc ||= {}), today = () => (f.rec?.day === day ? f.rec.xp + (f.rec.bonus || 0) : 0);
-    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP };
+    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP, custom: f.custom || null };
+    if (fm[2]) { f.custom = fcCustom(b.custom); save(d); return { custom: f.custom }; }
     let delta = 0, note = null;
     if ((b.ts || 0) >= (f.ts || 0)) { f.state = b.state ?? null; f.ts = b.ts || 0; }
     if (b.ev) ({ rec: f.rec, delta, note } = fcEvent(f.rec, day, b.ev, Date.now(), c.cards.length * 2));

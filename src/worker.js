@@ -3,7 +3,7 @@ import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
 import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins } from "../public/shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom } from "../public/shared.mjs";
 
 const SESSION_DAYS = 60;
 const MAX_CARDS_PER_COURSE = 800;
@@ -663,14 +663,20 @@ async function api(req, env, url) {
   }
 
   // Flashcards: your spot (saved to the account so it follows you to any device) and the XP rules (fcEvent).
-  const fm = path.match(/^\/fc\/([\w-]+)$/);
+  const fm = path.match(/^\/fc\/([\w-]+)(\/custom)?$/);
   if (fm) {
     const course = await ownCourse(env, fm[1], user.id);
     if (!course) return err("That subject wasn't found.", 404);
-    const row = await env.DB.prepare("SELECT state, state_ts, rec FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
+    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
     let rec = null; try { rec = JSON.parse(row?.rec || "null"); } catch {}
     const xpToday = rec?.day === day ? rec.xp + (rec.bonus || 0) : 0;
-    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP });
+    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null });
+    if (fm[2] && method === "POST") { // Manage cards: deleted / edited flashcards (never the words themselves)
+      const cu = fcCustom((await readBody(req)).custom);
+      await env.DB.prepare("INSERT INTO flashcards (user_id, course_id, custom) VALUES (?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET custom = excluded.custom")
+        .bind(user.id, course.id, JSON.stringify(cu)).run();
+      return json({ custom: cu });
+    }
     if (method !== "POST") return err("Not found.", 404);
     const b = await readBody(req);
     const st = b.state === null ? null : JSON.stringify(b.state ?? null);

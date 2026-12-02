@@ -2614,14 +2614,82 @@ route(/^\/study\/([\w-]+)$/, (id) => {
 // what's left, and it doesn't count as done until you hit "Got it". New random order every time you start;
 // leave halfway and you can pick up where you were or restart in a new random order.
 const fcKey = (id) => `sm-fc-${id}`, fcOrderKey = (id) => `sm-fc-order-${id}`;
-const fcDeck = (d) => {
-  const out = [];
+// Each flashcard's faces. "cu" = this person's flashcard-only changes ({hidden: [keys], edits: {key: {term, def, ex}}});
+// they never touch the lesson words themselves.
+const fcDeck = (d, cu, withHidden) => {
+  const out = [], hid = new Set(cu?.hidden || []), ed = cu?.edits || {};
   for (const k of d.cards) {
-    if (isPair(k)) { const ps = k.parts.filter((p) => p.term && (p.simple || p.example)); ps.forEach((p, i) => out.push({ key: `${k.id}:${i}`, k, p, others: ps.filter((o) => o !== p) })); }
-    else out.push({ key: k.id, k });
+    if (isPair(k)) {
+      const ps = k.parts.filter((p) => p.term && (p.simple || p.example));
+      ps.forEach((p, i) => { const o = ps.filter((x) => x !== p); out.push({ key: `${k.id}:${i}`, k, p, tag: k.term, term: p.term, def: p.simple || "", easy: "", ex: p.example || "",
+        vs: o.length ? `<b>Not ${esc(o.map((x) => x.term).join(" or "))}</b>${o[0].simple ? ` · ${esc(o[0].term)}: ${esc(o[0].simple)}` : ""}` : "" }); });
+    } else {
+      const book = k.definition || (k.answer && k.answer !== k.simple ? k.answer : "") || k.simple || "";
+      out.push({ key: k.id, k, tag: k.topic || "", term: k.term, def: book, easy: book !== k.simple ? k.simple || "" : "", ex: k.example || "", vs: k.confuse ? `<b>Don't mix up:</b> ${esc(k.confuse)}` : "" });
+    }
   }
-  return out;
+  for (const c of out) { const e = ed[c.key]; if (e) { c.edited = true; if (e.term) c.term = e.term; if (e.def != null) { c.def = e.def; c.easy = ""; } if (e.ex != null) c.ex = e.ex; } c.hidden = hid.has(c.key); }
+  return withHidden ? out : out.filter((c) => !c.hidden);
 };
+// ---------- Manage cards: see every flashcard, edit or delete (flashcards only, never the lesson words) ----------
+async function fcManage(id) {
+  setCurClass(id);
+  let raw, cu = {};
+  try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  try { cu = (await api(`/fc/${id}`)).custom || {}; } catch {}
+  cu.hidden ||= []; cu.edits ||= {};
+  const here = location.hash;
+  let q = "", undo = null, undoT = 0, editing = null;
+  const saveCu = () => api(`/fc/${id}/custom`, { method: "POST", body: { custom: cu } }).catch(() => toast("Couldn't save that change. Check your connection."));
+  const draw = () => {
+    if (location.hash !== here) return;
+    const all = fcDeck(raw, cu, true), live = all.filter((c) => !c.hidden), nCh = cu.hidden.length + Object.keys(cu.edits).length;
+    const ql = q.trim().toLowerCase(), list = ql ? live.filter((c) => (c.term + " " + c.def).toLowerCase().includes(ql)) : live;
+    const row = (c) => editing === c.key
+      ? `<div class="fcrow edit" data-k="${esc(c.key)}"><label class="lbl">Front (term)</label><input class="input" id="e-term" maxlength="120" value="${esc(c.term)}">
+          <label class="lbl">Back (definition)</label><textarea class="input" id="e-def" rows="3" maxlength="600">${esc(c.def)}</textarea>
+          <label class="lbl">Example</label><textarea class="input" id="e-ex" rows="2" maxlength="400">${esc(c.ex)}</textarea>
+          <p class="muted small">Only changes this flashcard. Your lessons keep the original word.</p>
+          <div class="fcrowbtns"><button class="btn primary" id="e-save">Save</button><button class="btn ghost" id="e-cancel">Cancel</button>${c.edited ? `<button class="btn ghost" id="e-orig">Use original</button>` : ""}</div></div>`
+      : `<div class="fcrow" data-k="${esc(c.key)}"><div class="grow"><b>${esc(c.term)}</b>${c.edited ? ` <span class="pill">edited</span>` : ""}<span class="muted small">${esc(c.def)}</span></div>
+          <button class="fcib" data-edit="${esc(c.key)}" aria-label="Edit ${esc(c.term)}">✏️</button><button class="fcib del" data-del="${esc(c.key)}" aria-label="Delete ${esc(c.term)}">🗑️</button></div>`;
+    app.innerHTML = `${topbar(`/cards/${id}`)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Flashcards</div><h1 style="margin-top:4px">Manage cards</h1>
+      <p class="muted small">${plural(live.length, "card")} in your flashcards${cu.hidden.length ? ` · ${cu.hidden.length} deleted` : ""}. Changes here only affect flashcards, not your lessons.</p></div>
+      <input class="input" id="fm-q" type="search" placeholder="Search cards" value="${esc(q)}">
+      <div class="fclist">${list.map(row).join("") || `<p class="muted">No cards match.</p>`}</div>
+      ${nCh ? `<button class="btn ghost block" id="fm-reset">↺ Redo flashcards (bring back everything)</button>` : ""}
+    </div>
+    ${undo ? `<div class="fcundo"><span>Deleted “${esc(undo.term)}”</span><button id="fm-undo">Undo</button></div>` : ""}`;
+    const qi = app.querySelector("#fm-q");
+    qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = app.querySelector("#fm-q"); n.focus(); n.setSelectionRange(pos, pos); };
+    app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+      const k = b.dataset.del, c = all.find((x) => x.key === k);
+      if (!cu.hidden.includes(k)) cu.hidden.push(k);
+      undo = { key: k, term: c.term }; clearTimeout(undoT); undoT = setTimeout(() => { undo = null; draw(); }, 6000);
+      saveCu(); draw();
+    }));
+    app.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { editing = b.dataset.edit; draw(); app.querySelector("#e-term")?.focus(); }));
+    const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+    on("#fm-undo", () => { cu.hidden = cu.hidden.filter((k) => k !== undo.key); undo = null; clearTimeout(undoT); saveCu(); draw(); });
+    on("#e-cancel", () => { editing = null; draw(); });
+    on("#e-orig", () => { delete cu.edits[editing]; editing = null; saveCu(); draw(); });
+    on("#e-save", () => {
+      const orig = fcDeck(raw, {}, true).find((c) => c.key === editing), v = (sel) => app.querySelector(sel).value.trim();
+      const term = v("#e-term"), def = v("#e-def"), ex = v("#e-ex");
+      if (!term || !def) return toast("The front and back can't be empty.");
+      const e = {};
+      if (term !== orig.term) e.term = term; if (def !== orig.def) e.def = def; if (ex !== orig.ex) e.ex = ex;
+      Object.keys(e).length ? (cu.edits[editing] = e) : delete cu.edits[editing];
+      editing = null; saveCu(); draw(); toast("Flashcard saved.");
+    });
+    on("#fm-reset", async () => {
+      if (!(await confirmSheet("Redo flashcards?", `Everything you deleted (${cu.hidden.length}) and edited (${Object.keys(cu.edits).length}) comes back the way it was. Your lessons aren't affected.`, "Redo flashcards"))) return;
+      cu = { hidden: [], edits: {} }; undo = null; await saveCu(); draw(); toast("All flashcards are back.");
+    });
+  };
+  draw();
+}
 // Saves go out one at a time, in order, so XP events never cross. Offline: the spot stays on this phone.
 let fcChain = Promise.resolve();
 function fcSync(id, S, ev, done) {
@@ -2632,15 +2700,17 @@ function fcSync(id, S, ev, done) {
     if (r && done) done(r);
   }).catch(() => {});
 }
+route(/^\/cards\/([\w-]+)\/manage$/, (id) => fcManage(id));
 route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   setCurClass(id);
   let raw, d;
   try { raw = await loadCourse(id); d = learnedOnly(raw); } catch (e) { toast(e.message); return go("/"); }
-  const deck = fcDeck(d), byKey = new Map(deck.map((c) => [c.key, c]));
-  // Your spot is saved on the account too, so it follows you between phone and computer (newest wins).
   let fcInfo = { xp_today: 0, cap: 100 };
+  try { fcInfo = await api(`/fc/${id}`); } catch {}
+  const deck = fcDeck(d, fcInfo.custom), byKey = new Map(deck.map((c) => [c.key, c]));
+  // Your spot is saved on the account too, so it follows you between phone and computer (newest wins).
   try {
-    const r = await api(`/fc/${id}`); fcInfo = r;
+    const r = fcInfo; if (r.ts == null) throw 0;
     const loc = store.get(fcKey(id), null);
     if ((r.ts || 0) > (loc?.ts || 0)) r.state?.q?.length ? store.set(fcKey(id), { ...r.state, ts: r.ts }) : store.del(fcKey(id));
   } catch {}
@@ -2654,8 +2724,9 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
     store.set(fcKey(id), S); fcSync(id, S); return S;
   };
   if (!going) {
-    const src = gameSrc(raw), ord = store.get(fcOrderKey(id), "rand"), allN = fcDeck(raw).length;
-    const learnedN = fcDeck({ cards: raw.cards.filter((k) => isLearned(raw, k)) }).length;
+    const src = gameSrc(raw), ord = store.get(fcOrderKey(id), "rand"), allN = fcDeck(raw, fcInfo.custom).length;
+    const learnedN = fcDeck({ cards: raw.cards.filter((k) => isLearned(raw, k)) }, fcInfo.custom).length;
+    const cu = fcInfo.custom || {}, nCh = (cu.hidden || []).length + Object.keys(cu.edits || {}).length;
     const opt = (attr, v, cur, title, small) => `<button type="button" class="gopt ${cur === v ? "on" : ""}" ${attr}="${v}" aria-pressed="${cur === v}"><i class="r" aria-hidden="true"></i><span>${title}<small>${small}</small></span></button>`;
     const resume = savedQ.length && saved.total;
     app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
@@ -2664,6 +2735,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       ${resume ? `<div class="card stack fcresume"><div><b>You were part way through</b><p class="muted small">${saved.done} of ${saved.total} cards done · ${plural(savedQ.length, "card")} left</p></div>
         <button class="btn primary block" id="fc-cont">Continue where I left off</button>
         <button class="btn block" id="fc-new">Restart in a new random order</button></div>` : ""}
+      <a class="fcman" href="#/cards/${id}/manage"><span>🗂️ <b>Manage cards</b><small>See all, edit or delete flashcards</small></span><span class="muted small">${plural(allN, "card")}${nCh ? ` · ${nCh} changed` : ""} ›</span></a>
       <div class="gset">
         <div class="gbox" role="group" aria-label="Which words?"><span class="gq">📚 Which words?</span>${opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "card")} from words I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${plural(allN, "card")} in this class, lesson or not`)}</div>
         <div class="gbox" role="group" aria-label="Order"><span class="gq">🔀 Order</span>${opt("data-fo", "rand", ord, "Random", "new shuffle every time")}${opt("data-fo", "tricky", ord, "Tricky words first", "words you've missed before, then the rest")}</div>
@@ -2692,17 +2764,10 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       if (msg && !told[r.note]) { told[r.note] = 1; toast(msg); }
     });
   };
-  const backOf = (c) => {
-    const k = c.k;
-    if (c.p) return `<div class="fcdef">${esc(c.p.simple || "")}</div>
-      ${c.p.example ? `<div class="fcex"><div class="lbl">Example</div>${esc(c.p.example)}</div>` : ""}
-      ${c.others.length ? `<div class="fcvs"><b>Not ${esc(c.others.map((o) => o.term).join(" or "))}</b>${c.others[0].simple ? ` · ${esc(c.others[0].term)}: ${esc(c.others[0].simple)}` : ""}</div>` : ""}`;
-    const book = k.definition || (k.answer && k.answer !== k.simple ? k.answer : "") || k.simple;
-    return `<div class="fcdef">${esc(book)}</div>
-      ${book !== k.simple ? (easy ? `<div class="fceasy"><div class="lbl">Easy version</div>${esc(k.simple)}</div>` : `<button class="fceasybtn" id="fc-easy">Show easy version</button>`) : ""}
-      ${k.example ? `<div class="fcex"><div class="lbl">Example</div>${esc(k.example)}</div>` : ""}
-      ${k.confuse ? `<div class="fcvs"><b>Don't mix up:</b> ${esc(k.confuse)}</div>` : ""}`;
-  };
+  const backOf = (c) => `<div class="fcdef">${esc(c.def)}</div>
+      ${c.easy ? (easy ? `<div class="fceasy"><div class="lbl">Easy version</div>${esc(c.easy)}</div>` : `<button class="fceasybtn" id="fc-easy">Show easy version</button>`) : ""}
+      ${c.ex ? `<div class="fcex"><div class="lbl">Example</div>${esc(c.ex)}</div>` : ""}
+      ${c.vs ? `<div class="fcvs">${c.vs}</div>` : ""}`;
   const draw = (anim) => {
     if (location.hash !== here) return;
     if (!S.q.length) {
@@ -2721,8 +2786,8 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       <div class="fctop"><a class="btn ghost small" href="#/cards/${id}" aria-label="Leave (your spot is saved)">✕</a><div class="bar grow"><i style="width:${(S.done / S.total) * 100}%"></i></div><span class="muted small">${S.done}/${S.total}</span></div>
       <div class="fcsub"><button class="fcback1" id="fc-back" ${hist.length ? "" : "disabled"}>‹ Back</button><span class="fcxp" id="fc-xp">⚡ ${fcInfo.xp_today || 0}/${fcInfo.cap || 100} XP today</span></div>
       <div role="button" tabindex="0" class="fccard ${flipped ? "back" : ""} ${anim || ""}" id="fc-card" aria-label="${flipped ? "Card back. Tap to see the term" : "Tap to flip"}">
-        <span class="fctag">${esc(c.p ? c.k.term : c.k.topic || "")}</span>
-        ${flipped ? `<span class="fcterm sm">${esc(c.p ? c.p.term : c.k.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.p ? c.p.term : c.k.term)}</span></span>`}
+        <span class="fctag">${esc(c.tag)}</span>
+        ${flipped ? `<span class="fcterm sm">${esc(c.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.term)}</span></span>`}
         <span class="fchint">${flipped ? "Tap to flip back" : "Tap to flip"}</span>
       </div>
       <div class="fcbtns"><button class="btn fcstill" id="fc-still">↺ Still learning</button><button class="btn fcgot" id="fc-got">Got it ✓</button></div>

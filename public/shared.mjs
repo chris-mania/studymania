@@ -417,3 +417,17 @@ export function fcEvent(rec, day, ev, now, nCards) {
 
 // Lessons give half as many coins as XP (XP is unchanged). Reviews and games stay 1 coin per XP.
 export const lessonCoins = (xp, kind) => (kind === "lesson" ? Math.round(xp / 2) : xp);
+
+// Manage cards: a person's flashcard-only changes, cleaned up (sizes capped).
+export function fcCustom(cu) {
+  const str = (v, n) => (v == null ? undefined : String(v).slice(0, n));
+  const hidden = [...new Set((Array.isArray(cu?.hidden) ? cu.hidden : []).map((k) => String(k).slice(0, 80)))].slice(0, 3000);
+  const edits = {};
+  for (const [k, e] of Object.entries(cu?.edits || {}).slice(0, 3000)) {
+    if (!e || typeof e !== "object") continue;
+    const o = { term: str(e.term, 120), def: str(e.def, 600), ex: str(e.ex, 400) };
+    for (const x in o) if (o[x] === undefined) delete o[x];
+    if (Object.keys(o).length) edits[String(k).slice(0, 80)] = o;
+  }
+  return { hidden, edits };
+}

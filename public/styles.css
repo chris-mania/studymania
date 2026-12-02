@@ -1490,3 +1490,18 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 @media (prefers-reduced-motion:reduce){.fccard.flip,.fccard.outr,.fccard.outl{animation:none}}
 .fcxp{font-size:12.5px;font-weight:700;color:var(--gold);background:rgba(242,201,76,.12);padding:5px 10px;border-radius:20px}
 .fcxp.pop{animation:fcPop .5s ease-out}@keyframes fcPop{40%{transform:scale(1.15)}}
+/* Manage cards */
+.fcman{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--fg);text-decoration:none}
+.fcman small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.fclist{display:flex;flex-direction:column;gap:8px;padding-bottom:80px}
+.fcrow{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px}
+.fcrow .grow{min-width:0}.fcrow .grow>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.fcrow .pill{font-size:11px;padding:1px 7px;vertical-align:middle}
+.fcib{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:var(--raised);font-size:17px;cursor:pointer}
+.fcib.del{background:var(--bad-soft)}
+.fcrow.edit{flex-direction:column;align-items:stretch;gap:6px;border-color:var(--accent)}
+.fcrow.edit textarea{min-height:0}.fcrow.edit input,.fcrow.edit textarea{background:var(--bg);font-size:15px;padding:10px 12px}
+.fcrowbtns{display:flex;gap:8px;flex-wrap:wrap}
+.fcundo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:14px;background:#2b3040;color:var(--fg);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:calc(100% - 32px)}
+.fcundo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcundo button{background:none;border:0;color:var(--accent-text);font:inherit;font-weight:700;cursor:pointer;padding:4px 6px}
