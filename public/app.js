@@ -1,5 +1,5 @@
 /* Study Mania — app screens */
-import { drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
+import { openClean, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
 import { THANKS, THANKS_GIFT, MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
@@ -2599,6 +2599,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
     <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
     ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire: mostly your weak words, mixed with all the rest")}
+    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Exam-style questions you answer in your own words")}
     ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off, or restart in a new order" : "Flip each card. Textbook definition and an example on the back")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Falling Words, Match Rush, Sort It and True or False Blitz. A mix of your weak words and all the rest")}
     ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `All ${plural(r, "word")} that are due or that it's time to see again, weakest first` : "Nothing due right now. This opens rapid fire instead", r || ""); })()}
@@ -2700,6 +2701,171 @@ async function fcManage(id) {
   };
   draw();
 }
+// ---------- Open-ended questions: your own AI writes them (one copy-paste), you grade yourself ----------
+const OPEN_STYLES = { mix: "Mix of all", explain: "Explain it", spot: "Spot the concept", apply: "Apply it", compare: "Compare" };
+const OPEN_LEVELS = { easy: "Easy", exam: "Exam-level", hard: "Hard" };
+function openPrompt(raw, have, opt) {
+  const words = raw.cards.map((k) => `- ${k.term}: ${k.simple || k.definition || k.answer || ""}`.slice(0, 220)).join("\n");
+  const used = new Set(have.flatMap((o) => o.words || []).map((w) => w.toLowerCase()));
+  const fresh = raw.cards.map((k) => k.term).filter((t) => !used.has(t.toLowerCase()));
+  const styleTxt = {
+    mix: "a MIX of all four styles below, spread fairly evenly",
+    explain: 'only "explain" questions', spot: 'only "spot" questions', apply: 'only "apply" questions', compare: 'only "compare" questions',
+  }[opt.style];
+  const level = { easy: "EASY: one idea per question, answerable in 1-2 sentences, everyday wording.",
+    exam: "EXAM-LEVEL: like a real college short-answer exam question, 2-4 sentence answers, may connect 2 ideas.",
+    hard: "HARD: makes the student connect several ideas, justify a decision or explain why, 3-6 sentence answers. Still fair: only uses the words below." }[opt.level];
+  return `You are writing open-ended practice questions for a college student studying "${raw.course.subject}" for an exam.
+Use ONLY the study words below (and the notes I paste after this, if any). Don't invent facts beyond normal course knowledge.
+
+STUDY WORDS:
+${words}
+
+MAKE ${opt.n} QUESTIONS.
+Style: ${styleTxt}.
+- "explain": ask what something is and why it matters. ("What is X, and why does a business care about it?")
+- "spot": give a short realistic example (2-3 sentences, a person or company doing something) and ask which concept it shows and how you can tell. Don't name the concept in the example.
+- "apply": give a short realistic situation and ask the student to decide or solve something using the concepts.
+- "compare": ask how 2 (or 3) related concepts are different and when you'd use each.
+Difficulty: ${level}
+Rules:
+- Cover the MOST IMPORTANT ideas first. A question can use several words; you do NOT need one question per word.
+- Every question must be different from the others (different idea or a clearly different angle).${have.length ? `
+- I ALREADY HAVE these questions. Do NOT repeat them or ask the same thing in other words:
+${have.slice(-80).map((o) => `  * ${o.q.slice(0, 140)}`).join("\n")}` : ""}${have.length && fresh.length ? `
+- Focus first on words my current questions haven't covered: ${fresh.slice(0, 60).join(", ")}.` : ""}
+- "answer": a model answer a strong student would write, in plain clear English.
+- "points": the 2-4 KEY POINTS a good answer must include. Each point has "p" (the point, short) and "alts": 3-6 short words or phrases a student might use to say that point (synonyms, abbreviations, everyday wording, e.g. for "holding cost": "holding cost", "storage cost", "carrying cost", "cost to keep inventory").
+- "words": the study words this question is about, spelled exactly like in the list.
+
+Reply with ONLY this JSON (no other text, no markdown):
+{"open":[{"type":"explain|spot|apply|compare","q":"question","answer":"model answer","points":[{"p":"key point","alts":["...","..."]}],"words":["Term"]}]}`;
+}
+// Gentle check: which key points does a typed answer seem to mention? Forgives typos (1-2 letters off).
+const _norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+const _near = (a, b) => {
+  if (a === b) return true;
+  const lim = b.length > 7 ? 2 : b.length > 3 ? 1 : 0;
+  if (!lim || Math.abs(a.length - b.length) > lim) return a.startsWith(b) && b.length > 4;
+  const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { let prev = dp[0]; dp[0] = i; for (let j = 1; j <= b.length; j++) { const t = dp[j]; dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return dp[b.length] <= lim || (a.startsWith(b.slice(0, -1)) && b.length > 4);
+};
+const STOP = new Set("the a an of to and or in on for is are be it its that this with as by your you".split(" "));
+function openHit(text, point) {
+  const ws = _norm(text);
+  return [point.p, ...point.alts].some((ph) => { const need = _norm(ph).filter((w) => !STOP.has(w)); return need.length && need.every((n) => ws.some((w) => _near(w, n))); });
+}
+function openParse(txt) {
+  const s = String(txt || ""), a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b < a) throw new Error("That doesn't look like the AI's answer. Copy its whole reply and paste it here.");
+  let j; try { j = JSON.parse(s.slice(a, b + 1)); } catch { throw new Error("The AI's reply got cut off or has a typo. Ask it to \"send the full JSON again\" and paste that."); }
+  const list = openClean(j.open || j.questions || j);
+  if (!list.length) throw new Error("No questions found in that reply.");
+  return list;
+}
+const _sim = (a, b) => { const A = new Set(_norm(a).filter((w) => !STOP.has(w))), B = new Set(_norm(b).filter((w) => !STOP.has(w))); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)); };
+
+route(/^\/open\/([\w-]+)(\/go|\/make)?$/, async (id, sub) => {
+  setCurClass(id);
+  let raw, info = { open: [] };
+  try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  try { info = await api(`/fc/${id}`); } catch {}
+  let have = info.open || [];
+  const here = location.hash;
+  const saveOpen = () => api(`/fc/${id}/open`, { method: "POST", body: { open: have } }).catch(() => toast("Couldn't save. Check your connection."));
+  const head = (t, sub2) => `${topbar(sub === "/go" || sub === "/make" ? `/open/${id}` : `/study/${id}`)}<div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Open-ended</div><h1 style="margin-top:4px">${t}</h1>${sub2 ? `<p class="muted">${sub2}</p>` : ""}</div>`;
+
+  if (sub === "/make" || (!have.length && sub !== "/go")) {
+    const opt = { style: store.get("sm-open-style", "mix"), level: store.get("sm-open-level", "exam"), n: store.get("sm-open-n", 15) };
+    const chips = (name, map, cur) => `<div class="ochips">${Object.entries(map).map(([v, l]) => `<button class="ochip ${String(cur) === String(v) ? "on" : ""}" data-${name}="${v}">${l}</button>`).join("")}</div>`;
+    const drawMake = () => {
+      app.innerHTML = `<div class="stack">${head(have.length ? "Make more questions" : "Unlock open-ended questions",
+        have.length ? `You have ${plural(have.length, "question")}. New ones won't repeat them.` : "Questions like on a real exam, where you write the answer yourself. Then you check it against a model answer and its key points. Your own AI writes them, free, with one copy-paste.")}
+        <div class="card stack"><b>1. Pick what you want</b>
+          <div><span class="lbl">Style</span>${chips("st", OPEN_STYLES, opt.style)}</div>
+          <div><span class="lbl">Difficulty</span>${chips("lv", OPEN_LEVELS, opt.level)}</div>
+          <div><span class="lbl">How many</span>${chips("n", { 10: "10", 15: "15", 20: "20", 30: "30" }, opt.n)}</div>
+          <p class="muted small">"Spot the concept" = a short example, you name the idea. "Apply it" = a real situation to solve. Your words are already in the prompt, no need to upload notes again.</p></div>
+        <div class="card stack"><b>2. Copy the prompt into ChatGPT, Claude or Gemini</b>
+          <button class="btn primary block" id="o-copy">📋 Copy prompt</button>
+          <p class="muted small">Optional: paste some of your notes under it in the AI chat for even better questions. Bigger batches can take the AI a minute.</p></div>
+        <div class="card stack"><b>3. Paste the AI's whole reply here</b>
+          <textarea id="o-paste" rows="5" placeholder='Paste the reply (it starts with {"open":'></textarea>
+          <button class="btn primary block" id="o-add">Add questions</button></div>
+      </div>`;
+      const pick = (attr, key, k2) => app.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = () => { opt[k2] = attr === "n" ? +b.dataset[attr] : b.dataset[attr]; store.set(key, opt[k2]); const v = app.querySelector("#o-paste").value; drawMake(); app.querySelector("#o-paste").value = v; }));
+      pick("st", "sm-open-style", "style"); pick("lv", "sm-open-level", "level"); pick("n", "sm-open-n", "n");
+      app.querySelector("#o-copy").onclick = async () => {
+        const txt = openPrompt(raw, have, opt);
+        try { await navigator.clipboard.writeText(txt); toast("Prompt copied. Paste it into your AI."); }
+        catch { const ta = app.querySelector("#o-paste"); ta.value = txt; ta.select(); toast("Copy the selected text, then clear this box for the reply."); }
+      };
+      app.querySelector("#o-add").onclick = async () => {
+        let list; try { list = openParse(app.querySelector("#o-paste").value); } catch (e) { return toast(e.message); }
+        const before = list.length;
+        list = list.filter((o, i) => !have.some((h) => _sim(h.q, o.q) > 0.75) && !list.slice(0, i).some((x) => _sim(x.q, o.q) > 0.75));
+        if (!list.length) return toast("Those are all repeats of questions you already have. Copy the prompt again for new ones.");
+        have = have.concat(list); await saveOpen();
+        toast(`Added ${plural(list.length, "question")}${before > list.length ? ` (skipped ${before - list.length} repeat${before - list.length > 1 ? "s" : ""})` : ""}.`);
+        go(`/open/${id}`);
+      };
+    };
+    return drawMake();
+  }
+
+  if (sub !== "/go") {
+    const cnt = (r) => have.filter((o) => o.rate === r).length;
+    app.innerHTML = `<div class="stack">${head("Open-ended", "Write your answer (or think it), then check it against the model answer.")}
+      <div class="card"><div class="spread"><span>Questions</span><b>${have.length}</b></div>
+        <div class="spread" style="margin-top:6px"><span>✅ Nailed · 🟡 Partly · ❌ Missed</span><b>${cnt("nailed")} · ${cnt("partly")} · ${cnt("missed")}</b></div></div>
+      <button class="btn primary block" id="o-go">Start</button>
+      <button class="btn block" id="o-more">+ Make more questions</button>
+      <p class="muted small">Missed and partly ones come first next time.</p></div>`;
+    app.querySelector("#o-go").onclick = () => go(`/open/${id}/go`);
+    app.querySelector("#o-more").onclick = () => go(`/open/${id}/make`);
+    return;
+  }
+
+  if (!have.length) return go(`/open/${id}`);
+  const rk = { missed: 0, partly: 1, "": 2, nailed: 3 };
+  let q = shuffle(have.slice()).sort((a, b) => rk[a.rate || ""] - rk[b.rate || ""]).map((o) => o.id), done = 0;
+  const total = q.length;
+  let typed = "", shown = false;
+  const draw = () => {
+    if (location.hash !== here) return;
+    if (!q.length) {
+      app.innerHTML = `<div class="stack">${head(`All ${plural(total, "question")} done`)}<a class="btn primary block" href="#/open/${id}">Back</a></div>`;
+      return;
+    }
+    const o = have.find((x) => x.id === q[0]);
+    const hits = typed.trim() ? o.points.map((pt) => openHit(typed, pt)) : null;
+    const miss = hits ? o.points.filter((_, i) => !hits[i]) : [];
+    app.innerHTML = `<div class="stack opq">
+      <div class="fctop"><a class="btn ghost small" href="#/open/${id}">✕</a><div class="bar grow"><i style="width:${(done / total) * 100}%"></i></div><span class="muted small">${done}/${total}</span></div>
+      <div class="card"><span class="pill">${esc(OPEN_STYLES[o.type] || "Question")}</span><p class="opqq">${esc(o.q)}</p></div>
+      ${shown ? `${typed.trim() ? `<div class="card"><div class="lbl">Your answer</div><p class="small">${esc(typed)}</p></div>` : ""}
+        ${miss.length ? `<div class="otip">💡 Make sure you also mention: <b>${miss.map((m) => esc(m.p)).join(", ")}</b></div>` : hits && hits.length ? `<div class="otip ok">✨ Looks like you hit every key point.</div>` : ""}
+        <div class="card"><div class="lbl">Model answer</div><p>${esc(o.answer)}</p>
+          ${o.points.length ? `<div class="lbl" style="margin-top:10px">Key points</div><ul class="opts">${o.points.map((pt, i) => `<li class="${hits ? (hits[i] ? "hit" : "") : ""}">${hits && hits[i] ? "✓ " : ""}${esc(pt.p)}</li>`).join("")}</ul>` : ""}</div>
+        <p class="muted small" style="text-align:center">How did you do?</p>
+        <div class="orate"><button class="btn" data-r="missed">❌ Missed it</button><button class="btn" data-r="partly">🟡 Partly</button><button class="btn" data-r="nailed">✅ Nailed it</button></div>`
+      : `<textarea id="o-ans" rows="6" placeholder="Type your answer (optional). Spelling doesn't need to be perfect.">${esc(typed)}</textarea>
+        <button class="btn primary block" id="o-show">Show answer</button>`}
+    </div>`;
+    const ta = app.querySelector("#o-ans");
+    if (ta) ta.oninput = () => (typed = ta.value);
+    const sh = app.querySelector("#o-show");
+    if (sh) sh.onclick = () => { shown = true; draw(); };
+    app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
+      o.rate = b.dataset.r; saveOpen();
+      const k = q.shift();
+      if (o.rate === "missed" && q.length) q.splice(Math.min(q.length, Math.max(2, Math.round(q.length * 0.25))), 0, k); else done++;
+      typed = ""; shown = false; draw(); scrollTo(0, 0);
+    }));
+  };
+  draw();
+});
 // Saves go out one at a time, in order, so XP events never cross. Offline: the spot stays on this phone.
 let fcChain = Promise.resolve();
 function fcSync(id, S, ev, done) {

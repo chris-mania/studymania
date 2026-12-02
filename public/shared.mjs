@@ -438,3 +438,17 @@ export function fcCustom(cu) {
   }
   return { hidden, edits, added };
 }
+
+// ---------- Open-ended questions (made by the person's own AI, graded by the person) ----------
+export function openClean(list) {
+  const str = (v, n) => String(v ?? "").trim().slice(0, n);
+  const out = [];
+  for (const o of (Array.isArray(list) ? list : []).slice(0, 300)) {
+    const q = str(o?.q, 500), answer = str(o?.answer, 1500);
+    if (!q || !answer) continue;
+    const points = (Array.isArray(o.points) ? o.points : []).slice(0, 6).map((x) => ({ p: str(x?.p ?? x, 160), alts: (Array.isArray(x?.alts) ? x.alts : []).slice(0, 8).map((a) => str(a, 80)).filter(Boolean) })).filter((x) => x.p);
+    out.push({ id: /^o-[\w-]{1,40}$/.test(o.id) ? o.id : "o-" + Math.random().toString(36).slice(2, 10), q, answer, points,
+      type: str(o.type, 20), words: (Array.isArray(o.words) ? o.words : []).slice(0, 8).map((w) => str(w, 120)), rate: ["nailed", "partly", "missed"].includes(o.rate) ? o.rate : "" });
+  }
+  return out;
+}

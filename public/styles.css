@@ -1507,3 +1507,14 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .fcundo button{background:none;border:0;color:var(--accent-text);font:inherit;font-weight:700;cursor:pointer;padding:4px 6px}
 .fmhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}.fmhead h1{margin:0}
 .fmtools{display:flex;gap:6px;flex:none}.fmtools .btn{padding:8px 12px;font-size:14px}
+/* Open-ended */
+.o-open .no-icon{background:var(--rev-soft)}
+.ochips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ochip{border:2px solid var(--line);background:var(--surface);color:var(--fg);border-radius:20px;padding:7px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ochip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
+.opqq{font-size:18px;line-height:1.45;font-weight:700;margin:10px 0 0}
+.opq textarea{min-height:140px}
+.otip{background:rgba(242,201,76,.12);border-radius:14px;padding:11px 13px;font-size:15px;line-height:1.4}
+.otip.ok{background:var(--good-soft)}
+.opts{margin:6px 0 0;padding-left:18px}.opts li{margin:4px 0}.opts li.hit{color:var(--good)}
+.orate{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.orate .btn{padding:12px 4px;font-size:14px}
