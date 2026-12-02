@@ -642,7 +642,7 @@ route(/^\/$/, () => {
     ${G.done && nx && courses.length ? `<section class="card donecard">
         <h3>You're done for today</h3>
         <p class="muted">${courses.length > 1 ? "Every class is covered." : "Today's lessons are covered."} ${nx.k === "next" ? `Next up: ${esc(nx.c.name)}, Lesson ${nx.c.next?.n ?? ""}.` : ""}</p>
-        <div class="done2"><a class="btn donego ${nx.k === "review" ? "rev" : ""}" href="#${nextHref(nx)}">${nx.k === "review" ? "🔁 Review" : nx.k === "cram" ? "Cram" : "⏩ Get ahead"}<small>${esc(nx.c.name)}</small></a><a class="btn sgbtn" href="#/study">⚡ Study &amp; Games<small>Practice exams · hard words · games</small></a></div>
+        <div class="done2"><a class="btn donego ${nx.k === "review" ? "rev" : ""}" href="#${nextHref(nx)}">${nx.k === "review" ? "🔁 Review" : nx.k === "cram" ? "Cram" : "⏩ Get ahead"}<small>${esc(nx.c.name)}</small></a><a class="btn sgbtn" href="#/study">⚡ Study &amp; Games<small>Flashcards · exams · hard words · games</small></a></div>
         ${nx.k === "next" ? `<p class="muted small">Lessons you do now come off your plan, so tomorrow gets lighter.</p>` : ""}
       </section>`
       : nx ? `<a class="upnext ${nx.k === "review" ? "is-review" : ""}" href="#${nextHref(nx)}" style="--sc:${nx.k === "review" ? "var(--rev)" : colorVar(nx.c.color)}">
@@ -654,7 +654,7 @@ route(/^\/$/, () => {
       </a>${nx.k === "review" ? `<button class="btn ghost small" id="skip-rev" style="margin-top:-6px">Skip review for today. Go to a lesson instead</button>` : ""}` : !courses.length ? `<a class="upnext" href="#/add"><span class="kicker">Whenever you're ready</span><span class="un-title">Add your first class</span><span class="un-sub">Takes about 5 minutes, then it's saved forever. No rush, look around first.</span><span class="btn block un-btn">Add a class</span></a>` : ""}
     ${courses.some((c) => c.total) && !(G.done && nx) ? `<a class="cramcard" href="#/study">
       <span class="cc-icon" aria-hidden="true">⚡</span>
-      <div class="grow"><b>Study &amp; Games</b><span>Practice exams · hard words · games</span></div>
+      <div class="grow"><b>Study &amp; Games</b><span>Flashcards · exams · hard words · games</span></div>
       <span class="cc-go">Start</span>
     </a>` : ""}
     ${courses.length ? `<h3 style="margin:2px 0 -4px">Your classes</h3><div class="cgrid">${courses.map((c) => {

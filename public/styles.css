@@ -1371,6 +1371,7 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .done2 .btn small{font-size:11px;font-weight:600;opacity:.85;margin-top:3px}
 .donego.rev{background:var(--rev);color:#1d1240}
 .sgbtn{background:linear-gradient(135deg,#8d5bd6,#4b98f7);color:#fff}
+.sgbtn small{font-size:10px;letter-spacing:-.01em}
 .frow{flex-wrap:nowrap}.frow>.muted{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Games settings: two side-by-side boxes, each asks one question; a box you've never picked glows red */
