@@ -1556,3 +1556,14 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .gpaper.gpage h1{column-span:all;font-size:calc(var(--gs,8pt)*1.45)}.gpaper.gpage .gmeta{column-span:all;font-size:calc(var(--gs,8pt)*.9);margin-bottom:4pt}
 .gpaper.gpage h2{font-size:calc(var(--gs,8pt)*1.12);margin:5pt 0 1pt;break-after:avoid}.gpaper.gpage p{margin:0 0 1.5pt;break-inside:avoid-column}
 @media (max-width:520px){.gpaper.gpage{column-count:1}}
+/* Study & Games: two columns */
+.needgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.needgrid .needopt{position:relative;flex-direction:column;align-items:flex-start;gap:10px;padding:14px;min-height:0;height:100%}
+.needgrid .needopt::after{display:none}
+.needgrid .no-icon{width:42px;height:42px;font-size:20px;border-radius:12px}
+.needgrid .needopt b{font-size:16px}
+.needgrid .needopt .grow span{font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.needgrid .no-badge{position:absolute;top:12px;right:12px;font-size:13px;padding:3px 9px}
+.needgrid>:last-child:nth-child(odd){grid-column:1/-1}
+@media (max-width:360px){.needgrid .needopt .grow span{-webkit-line-clamp:4}}
+.needgrid .go-arrow{display:none}

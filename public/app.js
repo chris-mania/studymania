@@ -2610,16 +2610,18 @@ route(/^\/study\/([\w-]+)$/, (id) => {
   app.innerHTML = `${topbar(multi ? "/study" : "/")}<div class="stack">
     <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
-    ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire: mostly your weak words, mixed with all the rest")}
-    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
-    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Exam-style questions you answer in your own words")}
-    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off, or restart in a new order" : "Flip each card. Textbook definition and an example on the back")}
-    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Falling Words, Match Rush, Sort It and True or False Blitz. A mix of your weak words and all the rest")}
-    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `All ${plural(r, "word")} that are due or that it's time to see again, weakest first` : "Nothing due right now. This opens rapid fire instead", r || ""); })()}
+    <div class="needgrid">
+    ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest")}
+    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
+    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "4 quick games with your words")}
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
-    ${c.missed ? opt(`/missed/${id}`, "o-miss", "🎯", "Missed words", "See them all, tap one to read its card, remove any, then drill them", c.missed) : ""}
-    ${c.tricky ? opt(`/cram/${id}/tricky`, "o-tricky", "🧠", "Tricky words", "Every word you've missed before, even once. They also come back more often in reviews.", c.tricky) : ""}
-    ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Short-on-time version: only what's likely on the test, then cram it right away")}
+    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
+    ${c.missed ? opt(`/missed/${id}`, "o-miss", "🎯", "Missed words", "See and drill the words you missed", c.missed) : ""}
+    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
+    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
+    ${c.tricky ? opt(`/cram/${id}/tricky`, "o-tricky", "🧠", "Tricky words", "Every word you've ever missed", c.tricky) : ""}
+    ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
+    </div>
   </div>`;
 });
 
