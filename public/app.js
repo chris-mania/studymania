@@ -2835,10 +2835,10 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
       : `<div class="otip ok">✅ Fits on one page (${fit.cols > 1 ? fit.cols + " columns, " : ""}${String(fit.s).replace(/\.0+$/, "")} pt text).</div>`;
     app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
       <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Study guide</div><h1 style="margin-top:4px">Make a study guide</h1>
-      <p class="muted">Simple and printable: white page, black text. View it here, save a PDF, or get a Word file you can edit.</p></div>
-      <div class="card stack">
-        <div><span class="lbl">Layout</span><div class="ochips">${chip("layout", "guide", "📄 Study guide (a few pages)")}${chip("layout", "page", "🗒️ One-page cheat sheet")}</div></div>
-        <div><span class="lbl">Next to each word</span><div class="gticks">${tick("simple", "Simple definition")}${tick("book", "Textbook definition")}${tick("ex", "Example")}</div></div>
+      <p class="muted small" style="margin:2px 0 0">White page, black text. View it, save a PDF, or get a Word file.</p></div>
+      <div class="card gopts">
+        <div><span class="lbl">Layout</span><div class="ochips">${chip("layout", "guide", "📄 Study guide")}${chip("layout", "page", "🗒️ Fit on one page")}</div></div>
+        <div><span class="lbl">Next to each word</span><div class="gticks">${tick("simple", "Simple")}${tick("book", "Textbook")}${tick("ex", "Example")}</div></div>
         <div><span class="lbl">Order</span><div class="ochips">${chip("order", "topic", "By topic")}${chip("order", "az", "A–Z")}</div></div>
         <div><div class="spread"><span class="lbl">Words</span><button type="button" class="linkbtn" id="g-words">${showWords ? "Done" : "Choose words"}</button></div>
           <div class="small"><b>${kept}</b> of ${plural(n, "word")}${kept === n ? " (all of them)" : ""}</div>
@@ -2847,13 +2847,13 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
         </div>
       </div>
       ${note}
-      <a class="opcta" href="#/onepager/${id}"><span><b>Want a real one-pager?</b><small>A one-pager isn't every word squeezed onto a page. It's a 1-page summary of only the most important stuff: formulas, look-alike words and your weak spots.</small></span><span class="opgo">Make a one-pager ›</span></a>
+      <a class="opcta" href="#/onepager/${id}"><span>✨ <b>Want a real one-pager?</b> <small>Only the most important stuff, not every word squeezed in.</small></span><span class="opgo">›</span></a>
       <div class="gbtns">
-        <a class="btn block" href="#/guide/${id}/view">👀 View here</a>
-        <button class="btn primary block" id="g-pdf" ${kept ? "" : "disabled"}>⬇️ Save PDF</button>
-        <button class="btn block" id="g-doc" ${kept ? "" : "disabled"}>⬇️ Save Word file (.docx)</button>
+        <a class="btn" href="#/guide/${id}/view">👀 View</a>
+        <button class="btn primary" id="g-pdf" ${kept ? "" : "disabled"}>⬇️ PDF</button>
+        <button class="btn" id="g-doc" ${kept ? "" : "disabled"}>⬇️ Word</button>
       </div>
-      <p class="muted small">Want to edit it in <b>Google Docs</b>? Save the Word file, upload it to Google Drive, and open it with Google Docs. Just want to print or keep it? Save the PDF.</p>
+      <p class="muted small" style="margin:0">Edit in <b>Google Docs</b>: save the Word file, upload it to Google Drive, open it with Google Docs.</p>
       <div><span class="lbl">Preview</span><div class="gprev">${kept ? G.html(b, O, fit) : `<p class="muted">Pick at least one word.</p>`}</div></div>
     </div>`;
     const re = () => { save(); const y = scrollY; draw(); scrollTo(0, y); };
@@ -2873,38 +2873,46 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
       try { saveFile(await fn(), fname(ext)); } catch (e) { toast(e.message || "Couldn't make the file. Try again."); }
       btn.disabled = false; btn.textContent = label;
     });
-    make("#g-pdf", () => G.pdf(B(), O), "pdf", "⬇️ Save PDF");
-    make("#g-doc", async () => G.docx(B(), O), "docx", "⬇️ Save Word file (.docx)");
+    make("#g-pdf", () => G.pdf(B(), O), "pdf", "⬇️ PDF");
+    make("#g-doc", async () => G.docx(B(), O), "docx", "⬇️ Word");
   };
   draw();
 });
 // ---------- One-pager: a real 1-page summary (quick from your words, or written by your AI) ----------
-function onePagerPrompt(raw) {
+function onePagerPrompt(raw, extra = {}) {
   const prog = raw.progress || {}, wc = (k) => prog[k.id]?.wrong_count || 0;
   const words = raw.cards.map((k) => {
     const parts = Array.isArray(k.parts) && k.parts.length ? ` [${k.parts.map((p) => `${p.term} = ${p.simple || ""}`).join(" | ")}]` : "";
     return `- ${k.topic || "General"} | ${k.term} | ${(k.definition || k.simple || k.answer || "").slice(0, 220)}${k.formula ? ` | FORMULA: ${k.formula}` : ""}${parts}`;
   }).join("\n");
-  const weak = raw.cards.filter((k) => wc(k) > 0).sort((a, b) => wc(b) - wc(a)).slice(0, 15).map((k) => k.term);
-  return `You are making a ONE-PAGER for a college student's exam in "${raw.course.name}". A one-pager is a single printed page that sums up ONLY the most important things to know. It is NOT every word squeezed in: pick, condense and organize.
+  // Everything the app knows this student struggled with: wrong answers, open-ended questions they missed.
+  const weak = new Set(raw.cards.filter((k) => wc(k) > 0).sort((a, b) => wc(b) - wc(a)).map((k) => k.term));
+  for (const o of extra.open || []) if (o.rate === "missed" || o.rate === "partly") for (const w of o.words || []) weak.add(w);
+  const weakList = [...weak].slice(0, 25);
+  return `You are making a ONE-PAGER for a college student's exam in "${raw.course.name}". A one-pager is a single printed page that sums up the most important things to know. It is NOT every word squeezed in: pick, condense, group and organize.
 
-MY STUDY WORDS (topic | term | definition):
+MY STUDY WORDS (topic | term | definition). This is ALL of the material:
 ${words}
-${weak.length ? `
-WORDS I KEEP GETTING WRONG (make sure these are on the page): ${weak.join(", ")}
-` : ""}
-WHAT TO PUT ON THE PAGE
-1. If there are formulas: a section "Must-know formulas" with each formula and a few words on when to use it.
-2. If any words are easy to mix up: a section "Don't mix these up" with short side-by-side differences ("A = ..., B = ...").
-3. ${weak.length ? 'A section "My weak spots" covering the words I keep getting wrong, in the clearest short way.' : "Skip a weak-spots section."}
-4. Then one section per main topic, in the order above, with the key ideas as short points. Merge small topics. Leave out things that are obvious or minor.
+
+${weakList.length ? `WHAT I'VE STRUGGLED WITH (got wrong in practice or missed on questions). These MUST be on the page, explained in the clearest short way:
+${weakList.join(", ")}
+` : `I haven't practiced yet, so there's no list of my weak words.`}
+YOUR JOB
+1. Go through EVERY word above. Don't skip a topic. Group related words into one point when you can (for example "Fixed vs variable vs direct cost: ...") so more of the material fits.
+2. Find what is easy to confuse, yourself: look-alike or similar-sounding terms, opposites (high vs low, broad vs narrow), words that differ by one detail, steps in a sequence, lists of types, and numbers or formulas. ${weakList.length ? "Do this even beyond my struggle list: the words I struggled with come first, then anything else a student would likely mix up." : "Since I haven't practiced yet, use your own judgment on what students usually find tricky in this material."}
+3. Use general course knowledge only to make the summary clearer (a better way to say it, a memory trick). Don't add new material the words above don't cover.
+
+WHAT TO PUT ON THE PAGE (in this order)
+1. If there are formulas: "Must-know formulas", each formula plus a few words on when to use it.
+2. "Don't mix these up": the most confusable groups, as short side-by-side differences ("A = ..., B = ...").
+3. ${weakList.length ? '"My weak spots": the words I struggled with, in the clearest short way (skip any already covered above).' : '"Likely tricky": the ideas students most often get wrong here.'}
+4. Then one section per main topic, in the order above, with the key ideas as short points. Merge small topics. Leave out only what is truly obvious.
 5. Add a short memory trick to a point only when it really helps.
 
 SIZE RULES (it MUST fit on one printed page)
-- 300 to 450 words total. Count them. Fewer is better than too many.
-- 4 to 9 sections. Each point is ONE short line: at most 18 words. No full paragraphs, no long examples.
-- Use the student's terms exactly as written above.
-- Only use facts from the words above. Don't add new material.
+- 350 to 500 words total. Count them.
+- 4 to 10 sections. Each point is ONE short line: at most 18 words. No paragraphs, no long examples.
+- Use my terms exactly as written above.
 
 HOW TO REPLY (an app reads your reply automatically, so the format must be exact)
 - Put the whole reply in ONE code block that starts with \`\`\`json and ends with \`\`\`. Nothing before or after it.
@@ -2952,9 +2960,9 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
       : `<div class="otip ok">✅ Fits on one page (${R.fit.cols > 1 ? R.fit.cols + " columns, " : ""}${String(R.fit.s).replace(/\.0+$/, "")} pt text).${R.dropped ? ` To keep it readable, ${plural(R.dropped, "word")} you already know well ${R.dropped === 1 ? "was" : "were"} left out.` : ""}</div>`;
     app.innerHTML = `${topbar(`/guide/${id}`)}<div class="stack">
       <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">One-pager</div><h1 style="margin-top:4px">Make a one-pager</h1>
-      <p class="muted">A one-pager is a single page with only the most important stuff: formulas, look-alike words and your weak spots. Not every word squeezed in. Great for a last look before the exam.</p></div>
-      <button class="opchoice ${mode === "quick" ? "on" : ""}" id="op-quick"><span class="no-icon" aria-hidden="true">⚡</span><span class="grow"><b>Quick one-pager</b><span>Instant, no extra work. Built from your words: formulas, look-alikes, your weak spots, then key terms.</span></span></button>
-      <button class="opchoice ${mode === "ai" ? "on" : ""}" id="op-ai"><span class="no-icon" aria-hidden="true">✨</span><span class="grow"><b>AI one-pager</b><span>Best quality: a real summary written by your AI. A little extra: copy a prompt into ChatGPT (or any AI) and paste the reply back.</span></span></button>
+      <p class="muted opintro">One page with only the most important stuff: formulas, look-alikes and your weak spots. Great for a last look before the exam.</p></div>
+      <button class="opchoice ${mode === "quick" ? "on" : ""}" id="op-quick"><span class="no-icon" aria-hidden="true">⚡</span><span class="grow"><b>Quick one-pager</b><span>Instant, no extra work. Made from your words.</span></span></button>
+      <button class="opchoice ${mode === "ai" ? "on" : ""}" id="op-ai"><span class="no-icon" aria-hidden="true">✨</span><span class="grow"><b>AI one-pager</b><span>Best quality, written by your AI. A little extra: copy a prompt into ChatGPT and paste the reply back.</span></span></button>
       ${mode === "ai" ? `<div class="card stack">
         ${hasAI ? `<p class="small" style="margin:0">✅ You have an AI one-pager for this class. Want a fresh one? Do the steps again.</p>` : ""}
         <b>1. Copy the prompt</b><p class="muted small" style="margin-top:-6px">It already has all your words, formulas and the words you miss most.</p>
@@ -2965,16 +2973,16 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
         <button class="btn ${hasAI ? "" : "primary"} block" id="op-make">Make my one-pager</button></div>` : ""}
       ${R ? `${fitNote}
         <div class="gbtns">
-          <a class="btn block" href="#/onepager/${id}/view">👀 View here</a>
-          <button class="btn primary block" id="op-pdf">⬇️ Save PDF</button>
-          <button class="btn block" id="op-doc">⬇️ Save Word file (.docx)</button>
+          <a class="btn" href="#/onepager/${id}/view">👀 View</a>
+          <button class="btn primary" id="op-pdf">⬇️ PDF</button>
+          <button class="btn" id="op-doc">⬇️ Word</button>
         </div>
-        <p class="muted small">Want to edit it in <b>Google Docs</b>? Save the Word file, upload it to Google Drive, and open it with Google Docs.</p>
+        <p class="muted small" style="margin:0">Edit in <b>Google Docs</b>: save the Word file, upload it to Google Drive, open it with Google Docs.</p>
         <div><span class="lbl">Preview</span><div class="gprev">${G.html(R.B, { layout: "page" }, R.fit)}</div></div>` : ""}
     </div>`;
     on("#op-quick", () => { mode = "quick"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
     on("#op-ai", () => { mode = "ai"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
-    on("#op-copy", async () => { const t = onePagerPrompt(raw); try { await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(t); } });
+    on("#op-copy", async () => { let extra = {}; try { extra = await api(`/fc/${id}`); } catch {} const t = onePagerPrompt(raw, extra); try { await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(t); } });
     const ta = app.querySelector("#op-paste"); if (ta) ta.oninput = () => (pasted = ta.value);
     on("#op-make", () => {
       let j; try { j = looseJSON(pasted); } catch (e) { return toast(e.message); }
@@ -2987,8 +2995,8 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
       try { const R2 = result(); saveFile(await fn(R2), fname(ext)); } catch (e) { toast(e.message || "Couldn't make the file. Try again."); }
       btn.disabled = false; btn.textContent = label;
     });
-    make("#op-pdf", (R2) => G.pdf(R2.B, { layout: "page", fit: R2.fit }), "pdf", "⬇️ Save PDF");
-    make("#op-doc", async (R2) => G.docx(R2.B, { layout: "page", fit: R2.fit }), "docx", "⬇️ Save Word file (.docx)");
+    make("#op-pdf", (R2) => G.pdf(R2.B, { layout: "page", fit: R2.fit }), "pdf", "⬇️ PDF");
+    make("#op-doc", async (R2) => G.docx(R2.B, { layout: "page", fit: R2.fit }), "docx", "⬇️ Word");
   };
   draw();
 });

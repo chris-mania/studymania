@@ -128,11 +128,29 @@ export function quickOnePager(course, cards, progress) {
   const formulas = singles.filter((k) => k.formula);
   const weak = singles.filter((k) => wc(k) > 0 && !k.formula).sort((a, b) => wc(b) - wc(a));
   const used = new Set([...formulas, ...weak].map((k) => k.id));
+  // Look-alikes the app can spot on its own (works before any practice): terms that share a key word,
+  // like "High Inventory Turnover" / "Low Inventory Turnover", or "Fixed Cost" / "Variable Cost".
+  const STOPW = new Set("the and of for to in on a an vs with by from your what how why when".split(" "));
+  const keyw = (t) => String(t).toLowerCase().replace(/\(.*?\)/g, "").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOPW.has(w));
+  const groups = new Map();
+  for (const k of singles) { if (used.has(k.id)) continue; for (const w of keyw(k.term)) { if (!groups.has(w)) groups.set(w, []); groups.get(w).push(k); } }
+  const alike = [], inAlike = new Set();
+  for (const [, g] of [...groups].sort((a, b) => a[1].length - b[1].length)) {
+    const gg = g.filter((k) => !inAlike.has(k.id));
+    if (gg.length < 2 || gg.length > 4) continue;
+    alike.push(gg); gg.forEach((k) => inAlike.add(k.id));
+    if (alike.length >= 8) break;
+  }
+  alike.forEach((g) => g.forEach((k) => used.add(k.id)));
   const rest = singles.filter((k) => !used.has(k.id));
   const build = (keep) => {
     const B = head(course, "One-Pager");
     if (formulas.length) { B.push({ t: "h2", text: "Formulas" }); formulas.forEach((k) => B.push(P(k.term, k.formula))); }
-    if (pairs.length) { B.push({ t: "h2", text: "Don't mix up" }); pairs.forEach((k) => B.push(P(k.term, k.parts.filter((p) => p.term).map((p) => p.term + " = " + (p.simple || "")).join("; ")))); }
+    if (pairs.length || alike.length) {
+      B.push({ t: "h2", text: "Don't mix up" });
+      pairs.forEach((k) => B.push(P(k.term, k.parts.filter((p) => p.term).map((p) => p.term + " = " + (p.simple || "")).join("; "))));
+      alike.forEach((g) => B.push({ t: "p", runs: g.flatMap((k, i) => [{ b: 1, x: (i ? " vs " : "") + k.term + ": " }, { x: String(k.simple || k.answer || "").replace(/\.?\s*$/, ".") }]) }));
+    }
     if (weak.length) { B.push({ t: "h2", text: "Your weak spots" }); weak.forEach((k) => B.push(P(k.term, k.simple || k.answer))); }
     let topic = null;
     for (const k of rest) {

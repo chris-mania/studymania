@@ -1541,10 +1541,12 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 /* Study guide */
 .o-guide .no-icon{background:var(--raised)}
 .gticks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.gtick{display:flex;align-items:center;gap:7px;border:2px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer}
+.gtick{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:20px;padding:4px 10px;font-size:13px;font-weight:600;cursor:pointer}
 .gtick:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
-.gtick input{width:16px;height:16px;accent-color:var(--accent);margin:0}
-.gbtns{display:flex;flex-direction:column;gap:8px}
+.gtick input{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:1.5px solid var(--muted);border-radius:4px;background:transparent;flex:none;display:grid;place-items:center}
+.gtick input:checked{background:var(--accent);border-color:var(--accent)}
+.gtick input:checked::after{content:"";width:7px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.gbtns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.gbtns .btn{padding:10px 6px;font-size:15px;text-align:center}
 .gprev{margin-top:6px;max-height:560px;overflow:auto;border-radius:10px;border:1px solid var(--line)}
 .gview{margin:0 -16px;padding:0 0 40px}
 .gpaper{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.38;padding:28px 26px;color-scheme:light}
@@ -1568,9 +1570,21 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 @media (max-width:360px){.needgrid .needopt .grow span{-webkit-line-clamp:4}}
 .needgrid .go-arrow{display:none}
 /* One-pager */
-.opcta{display:flex;flex-direction:column;gap:8px;background:var(--rev-soft);border:1px solid color-mix(in srgb,var(--rev) 35%,transparent);border-radius:16px;padding:13px 14px;color:var(--fg);text-decoration:none}
-.opcta small{display:block;color:var(--muted);font-size:13px;line-height:1.4;margin-top:3px}
-.opgo{align-self:flex-start;font-weight:700;color:var(--rev);font-size:14.5px}
+.opcta{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--rev-soft);border:1px solid color-mix(in srgb,var(--rev) 35%,transparent);border-radius:12px;padding:8px 12px;color:var(--fg);text-decoration:none;font-size:13.5px}
+.opcta small{color:var(--muted);font-size:12.5px}
+.opgo{font-weight:700;color:var(--rev);font-size:20px;flex:none}
 .opchoice{display:flex;align-items:center;gap:12px;text-align:left;width:100%;background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:13px;color:var(--fg);font:inherit;cursor:pointer}
 .opchoice.on{border-color:var(--accent);background:var(--accent-soft)}
 .opchoice .grow{display:flex;flex-direction:column;gap:3px;min-width:0}.opchoice b{font-size:16px}.opchoice .grow>span{font-size:13.5px;color:var(--muted);line-height:1.4}
+
+.gopts{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+.gopts .lbl{font-size:12.5px;color:var(--muted)}
+.gopts .ochips,.gopts .gticks{margin-top:4px;gap:5px}
+.gopts .ochip{padding:4px 10px;font-size:13px;border-width:1.5px}
+.gopts .wlist{max-height:300px}
+.gtick input[type=checkbox]{width:14px!important;height:14px!important;min-width:0!important;min-height:0!important;padding:0!important;font-size:0}
+.gopts .linkbtn{font-size:13px}
+.opintro{font-size:13.5px;margin:2px 0 0}
+.opchoice{padding:10px 12px;gap:10px;border-width:1.5px;border-radius:14px}
+.opchoice .no-icon{width:36px;height:36px;font-size:17px;border-radius:10px}
+.opchoice b{font-size:15px}.opchoice .grow>span{font-size:12.5px;line-height:1.35}
