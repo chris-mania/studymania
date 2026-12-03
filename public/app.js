@@ -1714,7 +1714,7 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
   const existing = addTo ? ME.courses.find((c) => c.id === addTo) : null;
   const cram = !!(cramFlag && existing); // "Add last-minute notes" from Study & Cram: short-on-time prompt, then straight into the New words drill
   const testKey = "sm-test-" + (addTo || "new");
-  const S = { step: existing ? 2 : 1, name: "", color: ME.courses.length % COLORS, parsed: null, raw: "", plan: planState({}), addN: 1, last: false, test: store.get(testKey, "mc") };
+  const S = { step: existing ? 2 : 1, name: "", color: ME.courses.length % COLORS, parsed: null, raw: "", skip: new Set(), showWords: false, plan: planState({}), addN: 1, last: false, test: store.get(testKey, "mc") };
   const TESTS = [["mc", "Multiple choice"], ["def", "Definitions"], ["concept", "Concepts & scenarios"], ["math", "Math & formulas"], ["", "Not sure / mixed"]];
   const draw = () => {
     const stepBar = `<div class="steps">${[1, 2, 3].map((i) => `<i class="${i <= S.step ? "on" : ""}"></i>`).join("")}</div>`;
@@ -1767,13 +1767,18 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
             <p class="muted" style="margin:8px 0 0">Send the AI this. Anything new it finds gets added, and repeats are skipped automatically.</p>
             <div class="copyline"><span id="cv-check">${esc(C.check)}</span><button type="button" class="btn sm" data-copy="cv-check">Copy</button></div></details>
           ${C.warns.length ? `<p class="muted small">You can also save now and add the rest later with <b style="display:inline">+ Add notes or slides</b>.</p>` : ""}`; })()}
-        <div class="preview">${S.parsed.cards.slice(0, 40).map((c) => `<div><b>${esc(c.term)}</b>: ${esc(c.simple || c.answer)}</div>`).join("")}</div></div>
+        ${(() => { const n = S.parsed.cards.length, keep = n - S.skip.size; return `<div class="wpick">
+          <div class="spread"><b>Skip any words? <span class="muted" style="font-weight:400">(optional)</span></b><button type="button" class="btn sm" id="a-wtoggle">${S.showWords ? "Hide" : `Review ${n} words`}</button></div>
+          <p class="muted small" style="margin:4px 0 0">Especially from slides, a few can be too easy or not something you'll be tested on. Uncheck them, or just keep them all. You can always delete words later with ✎ Edit on a lesson.</p>
+          ${S.showWords ? `<div class="spread small" style="margin-top:10px"><span><b>${keep}</b> of ${n} words kept</span><span><button type="button" class="linkbtn" id="a-wall">Check all</button></span></div>
+            <div class="wlist">${[...new Set(S.parsed.cards.map((c) => c.topic || "General"))].map((t) => `<div class="wtopic">${esc(t)}</div>${S.parsed.cards.map((c, i) => ((c.topic || "General") === t ? `<label class="wrow"><input type="checkbox" data-wi="${i}" ${S.skip.has(i) ? "" : "checked"}><span><b>${esc(c.term)}</b><span class="muted small">${esc(c.simple || c.answer || "")}</span></span></label>` : "")).join("")}`).join("")}</div>` : ""}
+        </div>`; })()}</div>
         ${existing && existing.as_you_go && !existing.notes_done ? `<div class="card stack">
           ${existing.more_total ? `<div class="field"><span style="font-weight:700;font-size:15px">How many lectures or chapters is this?</span>
             <div class="seg wrap">${[1, 2, 3, 4].map((n) => `<button type="button" data-addn="${n}" aria-pressed="${S.addN === n}">${n}</button>`).join("")}</div>
             <span class="muted small">You'll have ${Math.min(existing.more_total, (existing.more_have || 0) + S.addN)} of ${existing.more_total}.</span></div>` : ""}
           <label class="checkrow"><input type="checkbox" id="a-last" ${S.last ? "checked" : ""}> This is the last of it. I have everything now.</label></div>` : ""}
-        <button class="btn primary block" id="a-save">${cram ? "Add and start cramming" : existing ? "Add to " + esc(existing.name) : "Create subject"}</button>` : `<button class="btn primary block" id="a-check">Check reply</button>`}
+        <button class="btn primary block" id="a-save" ${S.skip.size >= S.parsed.cards.length ? "disabled" : ""}>${cram ? "Add and start cramming" : existing ? "Add to " + esc(existing.name) : "Create subject"}${S.skip.size ? ` (${plural(S.parsed.cards.length - S.skip.size, "word")})` : ""}</button>` : `<button class="btn primary block" id="a-check">Check reply</button>`}
       <button class="btn ghost" id="a-back">Back</button>`;
     app.innerHTML = `${topbar(existing ? "/c/" + existing.id : "/")}<div class="stack">${stepBar}${body}</div>`;
     if (S.step === 1) {
@@ -1804,18 +1809,24 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       ta.oninput = () => { S.raw = ta.value; if (S.parsed) { S.parsed = null; draw(); $("a-paste").focus(); } };
       $("a-back").onclick = () => { S.step = 2; S.parsed = null; draw(); };
       if ($("a-check")) $("a-check").onclick = () => {
-        try { S.raw = ta.value; S.parsed = parseReply(ta.value); draw(); }
+        try { S.raw = ta.value; S.parsed = parseReply(ta.value); S.skip = new Set(); S.showWords = false; draw(); }
         catch (e) { $("a-err").textContent = e.message; $("a-err").hidden = false; }
       };
       app.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = "Copied ✓"; } catch { const r = document.createRange(); r.selectNodeContents($(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Selected"; } }));
             app.querySelectorAll("[data-addn]").forEach((b) => (b.onclick = () => { S.addN = +b.dataset.addn; const raw = $("a-paste").value; draw(); $("a-paste").value = raw; }));
       if ($("a-last")) $("a-last").onchange = (e) => (S.last = e.target.checked);
+      // Optional word check: unchecked words are left out of the class (nothing else changes).
+      const redraw = () => { const y = scrollY, raw = $("a-paste").value; draw(); $("a-paste").value = raw; scrollTo(0, y); };
+      if ($("a-wtoggle")) $("a-wtoggle").onclick = () => { S.showWords = !S.showWords; redraw(); };
+      if ($("a-wall")) $("a-wall").onclick = () => { S.skip = new Set(); redraw(); };
+      app.querySelectorAll("[data-wi]").forEach((c) => (c.onchange = () => { const i = +c.dataset.wi; c.checked ? S.skip.delete(i) : S.skip.add(i); redraw(); }));
       if ($("a-save")) $("a-save").onclick = async () => {
         $("a-save").disabled = true;
+        const picked = S.parsed.cards.filter((_, i) => !S.skip.has(i));
         try {
           let id;
           if (existing) {
-            const r = await api(`/courses/${existing.id}/cards`, { method: "POST", body: { cards: S.parsed.cards, questions: S.parsed.questions } }); id = existing.id;
+            const r = await api(`/courses/${existing.id}/cards`, { method: "POST", body: { cards: picked, questions: S.parsed.questions } }); id = existing.id;
             if (existing.as_you_go && !existing.notes_done) {
               const have = existing.more_total ? Math.min(existing.more_total, (existing.more_have || 0) + S.addN) : null;
               const done = S.last || (have && have >= existing.more_total);
@@ -1824,7 +1835,7 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
             }
             toast(r.skipped ? `Added ${plural(r.added, "new word")}. ${r.skipped} ${r.skipped === 1 ? "was" : "were"} already here, so we skipped ${r.skipped === 1 ? "it" : "them"}.` : `Added ${plural(r.added, "new word")}.`, 4500);
           }
-          else { const r = await api("/courses", { method: "POST", body: { name: S.name || S.parsed.subject || "My subject", color: S.color, ...planToFields(S.plan), cards: S.parsed.cards, questions: S.parsed.questions } }); id = r.id; }
+          else { const r = await api("/courses", { method: "POST", body: { name: S.name || S.parsed.subject || "My subject", color: S.color, ...planToFields(S.plan), cards: picked, questions: S.parsed.questions } }); id = r.id; }
           await loadMe();
           if (cram) { delete courseCache[id]; return go(`/cram/${id}/new`); }
           go(`/c/${id}`);
