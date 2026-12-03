@@ -2645,7 +2645,7 @@ function fixPrompt(raw) {
   });
   const sp = window.STUDY_PROMPT || "", a = sp.indexOf("CARD FIELDS"), b = sp.indexOf("EXAM QUESTIONS");
   const fields = a > 0 && b > a ? sp.slice(a, b).trim() : "";
-  const text = `You are checking a student's study set for Study Mania, a study app. Some words in it came from another source (like Quizlet or old notes) and MIGHT be wrong. Compare every word against MY REAL NOTES (pasted or attached below this prompt: my class notes, slides or study guide).
+  const text = `You are checking a student's study set for Study Mania, a study app. Some words in it came from another source (a study set made by someone else, old notes, a website, a friend's notes, etc.) and MIGHT be wrong. Compare every word against MY REAL NOTES (pasted or attached below this prompt: my class notes, slides or study guide).
 
 THE MOST IMPORTANT RULE: DON'T CHANGE GOOD WORDS. I have already studied many of these, and every word you change or remove I have to deal with again.
 - Mark a word "keep" unless it is actually WRONG. Different wording is NOT wrong. A shorter or longer definition is NOT wrong. Style is NOT wrong.
@@ -2726,7 +2726,7 @@ route(/^\/fix\/([\w-]+)$/, async (id) => {
     if (!R) {
       app.innerHTML = `${topbar(`/c/${id}`)}<div class="stack">
         <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Fix my study set</div><h1 style="margin-top:4px">Check your words against your real notes</h1>
-        <p class="muted">For when some words came from somewhere else (like Quizlet or old notes) and might be wrong. Your AI compares all ${plural(raw.cards.length, "word")} to your notes. <b>Good words aren't touched</b>, so you don't relearn anything. You approve every change before it happens.</p></div>
+        <p class="muted">For when some of your words came from somewhere other than your own class (someone else's study set, old notes, a website, a friend) and might be wrong. Your AI compares all ${plural(raw.cards.length, "word")} to your notes. <b>Good words aren't touched</b>, so you don't relearn anything. You approve every change before it happens.</p></div>
         <div class="card stack"><b>1. Copy the prompt</b>
           <p class="muted small">It already has all your current words in it.</p>
           <button class="btn primary block" id="fx-copy">📋 Copy prompt</button></div>
@@ -2735,7 +2735,7 @@ route(/^\/fix\/([\w-]+)$/, async (id) => {
             <li><b>Best:</b> your professor's slides, your own class notes, or the official study guide for this exam.</li>
             <li>Attach the files (PDF, PowerPoint, photos) or paste the text right under the prompt.</li>
             <li>Slides are fine: the AI only adds things you could be tested on, not every line.</li>
-            <li>Don't attach the Quizlet set you're checking. That's what's being checked.</li>
+            <li>Don't attach the set you're checking (where your current words came from). That's what's being checked.</li>
           </ul></div>
         <div class="card stack"><b>3. Paste the AI's whole reply here</b>
           <p class="muted small">Tip: tap the <b>Copy</b> button on the AI's code box, then paste.</p>
