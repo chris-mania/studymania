@@ -102,18 +102,73 @@ function lay(B, s, cols, page) {
   return { pages, cols, s };
 }
 // One page: the biggest text that fits on a single page (1, 2 or 3 columns). Returns { s, cols, fits }.
-export function fitOnePage(B) {
+export function fitOnePage(B, min = 5) {
   let best = null;
   for (const cols of [1, 2, 3]) {
-    for (let s = 11; s >= 5; s -= 0.25) {
+    for (let s = 11; s >= min; s -= 0.25) {
       if (lay(B, s, cols, true).pages.length === 1) { if (!best || s > best.s) best = { s, cols, fits: true }; break; }
     }
   }
-  return best || { s: 5, cols: 3, fits: false };
+  return best || { s: min, cols: 3, fits: false };
 }
 export function layout(B, opts) {
   if (opts.layout !== "page") return lay(B, 11, 1, false);
-  const f = fitOnePage(B); return { ...lay(B, f.s, f.cols, true), fits: f.fits };
+  const f = opts.fit || fitOnePage(B); return { ...lay(B, f.s, f.cols, true), fits: f.fits };
+}
+
+// ----- One-pager (a real 1-page summary, not every word squeezed in) -----
+const head = (course, title) => [{ t: "title", text: title }, { t: "meta", text: [course.name, course.exam_date ? "Exam " + new Date(course.exam_date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" - ") }];
+const P = (term, text) => ({ t: "p", runs: term ? [{ b: 1, x: term + ": " }, { x: text || "" }] : [{ x: text || "" }] });
+// Quick one-pager from the words the app already has: formulas, look-alikes, weak spots, then key terms.
+// Stays readable (7 pt or bigger); if it doesn't all fit, the words you know best are left out first.
+export function quickOnePager(course, cards, progress) {
+  const wc = (k) => progress?.[k.id]?.wrong_count || 0, box = (k) => progress?.[k.id]?.box || 0;
+  const pairs = cards.filter((k) => Array.isArray(k.parts) && k.parts.length);
+  const singles = cards.filter((k) => !(Array.isArray(k.parts) && k.parts.length));
+  const formulas = singles.filter((k) => k.formula);
+  const weak = singles.filter((k) => wc(k) > 0 && !k.formula).sort((a, b) => wc(b) - wc(a));
+  const used = new Set([...formulas, ...weak].map((k) => k.id));
+  const rest = singles.filter((k) => !used.has(k.id));
+  const build = (keep) => {
+    const B = head(course, "One-Pager");
+    if (formulas.length) { B.push({ t: "h2", text: "Formulas" }); formulas.forEach((k) => B.push(P(k.term, k.formula))); }
+    if (pairs.length) { B.push({ t: "h2", text: "Don't mix up" }); pairs.forEach((k) => B.push(P(k.term, k.parts.filter((p) => p.term).map((p) => p.term + " = " + (p.simple || "")).join("; ")))); }
+    if (weak.length) { B.push({ t: "h2", text: "Your weak spots" }); weak.forEach((k) => B.push(P(k.term, k.simple || k.answer))); }
+    let topic = null;
+    for (const k of rest) {
+      if (!keep.has(k.id)) continue;
+      const tp = k.topic || "General";
+      if (tp !== topic) { topic = tp; B.push({ t: "h2", text: tp }); }
+      B.push(P(k.term, k.simple || k.answer));
+    }
+    return B;
+  };
+  // Drop the best-known key terms first until it fits at a readable size.
+  const order = rest.slice().sort((a, b) => box(b) - box(a) || wc(a) - wc(b)); // best known first
+  const keep = new Set(rest.map((k) => k.id));
+  let B = build(keep), fit = fitOnePage(B, 7), dropped = 0;
+  if (!fit.fits) {
+    let lo = 0, hi = order.length; // binary search: fewest words to drop
+    while (lo < hi) { const mid = (lo + hi) >> 1; const k2 = new Set(order.slice(mid).map((k) => k.id)); if (fitOnePage(build(k2), 7).fits) hi = mid; else lo = mid + 1; }
+    dropped = lo; const k2 = new Set(order.slice(lo).map((k) => k.id));
+    B = build(k2); fit = fitOnePage(B, 7);
+    if (!fit.fits) fit = fitOnePage(B, 5);
+  }
+  return { B, fit, dropped };
+}
+// AI one-pager: the AI's sections ({ title, sections: [{ heading, points: [{ term, text }] }] }) laid out on one page.
+export function aiOnePager(course, j) {
+  const B = head(course, String(j.title || "One-Pager").slice(0, 80));
+  for (const sec of (Array.isArray(j.sections) ? j.sections : []).slice(0, 20)) {
+    if (!sec) continue;
+    if (sec.heading) B.push({ t: "h2", text: String(sec.heading).slice(0, 80) });
+    for (const pt of (Array.isArray(sec.points) ? sec.points : []).slice(0, 40)) {
+      if (typeof pt === "string") { B.push(P("", pt.slice(0, 400))); continue; }
+      if (!pt || !(pt.text || pt.term)) continue;
+      B.push(P(String(pt.term || "").slice(0, 100), String(pt.text || "").slice(0, 400)));
+    }
+  }
+  return { B, fit: fitOnePage(B, 5) };
 }
 
 // ----- In-app view (same look, as HTML) -----
@@ -158,7 +213,7 @@ export async function pdf(B, opts) {
 // ----- Word (.docx): a few XML files in a zip -----
 const xe = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export function docx(B, opts) {
-  const page = opts.layout === "page", f = page ? fitOnePage(B) : { s: 11, cols: 1 };
+  const page = opts.layout === "page", f = page ? opts.fit || fitOnePage(B) : { s: 11, cols: 1 };
   const hp = (pt) => Math.round(pt * 2); // half-points
   const run = (t, b, sz) => '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' + (b ? "<w:b/>" : "") + '<w:sz w:val="' + hp(sz) + '"/><w:szCs w:val="' + hp(sz) + '"/></w:rPr><w:t xml:space="preserve">' + xe(t) + "</w:t></w:r>";
   const para = (inner, { after = 0, before = 0, num = null, keep = false } = {}) => "<w:p><w:pPr>" + (keep ? "<w:keepNext/>" : "") + (num != null ? '<w:numPr><w:ilvl w:val="' + num + '"/><w:numId w:val="1"/></w:numPr>' : "") + '<w:spacing w:before="' + Math.round(before * 20) + '" w:after="' + Math.round(after * 20) + '" w:line="' + (page ? 250 : 276) + '" w:lineRule="auto"/></w:pPr>' + inner + "</w:p>";

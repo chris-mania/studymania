@@ -1567,3 +1567,10 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .needgrid>:last-child:nth-child(odd){grid-column:1/-1}
 @media (max-width:360px){.needgrid .needopt .grow span{-webkit-line-clamp:4}}
 .needgrid .go-arrow{display:none}
+/* One-pager */
+.opcta{display:flex;flex-direction:column;gap:8px;background:var(--rev-soft);border:1px solid color-mix(in srgb,var(--rev) 35%,transparent);border-radius:16px;padding:13px 14px;color:var(--fg);text-decoration:none}
+.opcta small{display:block;color:var(--muted);font-size:13px;line-height:1.4;margin-top:3px}
+.opgo{align-self:flex-start;font-weight:700;color:var(--rev);font-size:14.5px}
+.opchoice{display:flex;align-items:center;gap:12px;text-align:left;width:100%;background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:13px;color:var(--fg);font:inherit;cursor:pointer}
+.opchoice.on{border-color:var(--accent);background:var(--accent-soft)}
+.opchoice .grow{display:flex;flex-direction:column;gap:3px;min-width:0}.opchoice b{font-size:16px}.opchoice .grow>span{font-size:13.5px;color:var(--muted);line-height:1.4}

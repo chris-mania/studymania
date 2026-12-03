@@ -2705,7 +2705,7 @@ function fixParse(txt, ids, raw) {
   const s = String(txt || "");
   if (/please paste or attach your notes/i.test(s) && !cut(s)) throw new Error("The AI didn't get your notes. Attach or paste them under the prompt and send again.");
   let j = null;
-  for (const t of [s, clean(s), quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
+  for (const t of [clean(s), s, quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
   if (!j) throw new Error("The AI's reply got cut off or has a typo. Tap the Copy button on its code box and paste again, or ask it to \"send the full JSON again\".");
   const byId = new Map(raw.cards.map((k) => [k.id, k])), seen = new Set();
   const fix = [], remove = [];
@@ -2847,6 +2847,7 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
         </div>
       </div>
       ${note}
+      <a class="opcta" href="#/onepager/${id}"><span><b>Want a real one-pager?</b><small>A one-pager isn't every word squeezed onto a page. It's a 1-page summary of only the most important stuff: formulas, look-alike words and your weak spots.</small></span><span class="opgo">Make a one-pager ›</span></a>
       <div class="gbtns">
         <a class="btn block" href="#/guide/${id}/view">👀 View here</a>
         <button class="btn primary block" id="g-pdf" ${kept ? "" : "disabled"}>⬇️ Save PDF</button>
@@ -2874,6 +2875,120 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
     });
     make("#g-pdf", () => G.pdf(B(), O), "pdf", "⬇️ Save PDF");
     make("#g-doc", async () => G.docx(B(), O), "docx", "⬇️ Save Word file (.docx)");
+  };
+  draw();
+});
+// ---------- One-pager: a real 1-page summary (quick from your words, or written by your AI) ----------
+function onePagerPrompt(raw) {
+  const prog = raw.progress || {}, wc = (k) => prog[k.id]?.wrong_count || 0;
+  const words = raw.cards.map((k) => {
+    const parts = Array.isArray(k.parts) && k.parts.length ? ` [${k.parts.map((p) => `${p.term} = ${p.simple || ""}`).join(" | ")}]` : "";
+    return `- ${k.topic || "General"} | ${k.term} | ${(k.definition || k.simple || k.answer || "").slice(0, 220)}${k.formula ? ` | FORMULA: ${k.formula}` : ""}${parts}`;
+  }).join("\n");
+  const weak = raw.cards.filter((k) => wc(k) > 0).sort((a, b) => wc(b) - wc(a)).slice(0, 15).map((k) => k.term);
+  return `You are making a ONE-PAGER for a college student's exam in "${raw.course.name}". A one-pager is a single printed page that sums up ONLY the most important things to know. It is NOT every word squeezed in: pick, condense and organize.
+
+MY STUDY WORDS (topic | term | definition):
+${words}
+${weak.length ? `
+WORDS I KEEP GETTING WRONG (make sure these are on the page): ${weak.join(", ")}
+` : ""}
+WHAT TO PUT ON THE PAGE
+1. If there are formulas: a section "Must-know formulas" with each formula and a few words on when to use it.
+2. If any words are easy to mix up: a section "Don't mix these up" with short side-by-side differences ("A = ..., B = ...").
+3. ${weak.length ? 'A section "My weak spots" covering the words I keep getting wrong, in the clearest short way.' : "Skip a weak-spots section."}
+4. Then one section per main topic, in the order above, with the key ideas as short points. Merge small topics. Leave out things that are obvious or minor.
+5. Add a short memory trick to a point only when it really helps.
+
+SIZE RULES (it MUST fit on one printed page)
+- 300 to 450 words total. Count them. Fewer is better than too many.
+- 4 to 9 sections. Each point is ONE short line: at most 18 words. No full paragraphs, no long examples.
+- Use the student's terms exactly as written above.
+- Only use facts from the words above. Don't add new material.
+
+HOW TO REPLY (an app reads your reply automatically, so the format must be exact)
+- Put the whole reply in ONE code block that starts with \`\`\`json and ends with \`\`\`. Nothing before or after it.
+- Valid JSON only: straight double quotes, no trailing commas, no comments, no line breaks inside text. Inside text use ' instead of ".
+- "term" is the bold part before the colon. Leave it "" for a point that isn't about one term.
+- Exact shape:
+\`\`\`json
+{"title":"One-Pager","sections":[{"heading":"Must-know formulas","points":[{"term":"EOQ","text":"sqrt(2DS/H). How much to order each time."}]},{"heading":"Don't mix these up","points":[{"term":"ROP vs EOQ","text":"ROP = WHEN to order; EOQ = HOW MUCH."}]}]}
+\`\`\``;
+}
+function looseJSON(txt) {
+  const ent = { "&quot;": '"', "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&#39;": "'", "&apos;": "'" };
+  const clean = (t) => t.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d))
+    .replace(/&[a-z]+;/gi, (m) => ent[m.toLowerCase()] ?? m).replace(/ /g, " ").replace(/\\[ \t]*\r?\n/g, "\n").replace(/\\([\[\]_*#>~`|{}+.!-])/g, "$1").replace(/,\s*([}\]])/g, "$1");
+  const quotes = (t) => t.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'");
+  const cut = (t) => { const a = t.indexOf("{"), b = t.lastIndexOf("}"); return a < 0 || b < a ? "" : t.slice(a, b + 1); };
+  const s = String(txt || "");
+  if (!cut(s)) throw new Error("That doesn't look like the AI's answer. Copy its whole reply and paste it here.");
+  for (const t of [clean(s), s, quotes(clean(s))]) { try { return JSON.parse(cut(t)); } catch {} }
+  throw new Error("The AI's reply got cut off or has a typo. Tap the Copy button on its code box and paste again, or ask it to \"send the full JSON again\".");
+}
+route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
+  setCurClass(id);
+  let raw, G;
+  try { [raw, G] = await Promise.all([loadCourse(id), import("/guide.mjs")]); } catch (e) { toast(e.message || "Couldn't open this."); return go(`/guide/${id}`); }
+  const here = location.hash, course = { name: raw.course.name, exam_date: raw.course.exam_date };
+  const KEY = `sm-onepager-ai-${id}`;
+  let mode = store.get(`sm-onepager-mode-${id}`, null), pasted = "";
+  const result = () => {
+    if (mode === "ai") { const j = store.get(KEY, null); return j ? { ...G.aiOnePager(course, j), dropped: 0 } : null; }
+    if (mode === "quick") return G.quickOnePager(course, raw.cards, raw.progress || {});
+    return null;
+  };
+  const fname = (ext) => `${(raw.course.name || "Study").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60)} one-pager.${ext}`;
+  if (view) {
+    const R = result(); if (!R) return go(`/onepager/${id}`);
+    app.innerHTML = `${topbar(`/onepager/${id}`)}<div class="gview">${G.html(R.B, { layout: "page" }, R.fit)}</div>`;
+    return;
+  }
+  const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+  const draw = () => {
+    if (location.hash !== here) return;
+    const R = result(), hasAI = !!store.get(KEY, null);
+    const fitNote = !R ? "" : !R.fit.fits ? `<div class="otip">⚠️ This is more than one page can hold, so it spills onto a second page.${mode === "ai" ? " Ask your AI to make it shorter (\"cut it to 350 words\") and paste it again." : ""}</div>`
+      : `<div class="otip ok">✅ Fits on one page (${R.fit.cols > 1 ? R.fit.cols + " columns, " : ""}${String(R.fit.s).replace(/\.0+$/, "")} pt text).${R.dropped ? ` To keep it readable, ${plural(R.dropped, "word")} you already know well ${R.dropped === 1 ? "was" : "were"} left out.` : ""}</div>`;
+    app.innerHTML = `${topbar(`/guide/${id}`)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">One-pager</div><h1 style="margin-top:4px">Make a one-pager</h1>
+      <p class="muted">A one-pager is a single page with only the most important stuff: formulas, look-alike words and your weak spots. Not every word squeezed in. Great for a last look before the exam.</p></div>
+      <button class="opchoice ${mode === "quick" ? "on" : ""}" id="op-quick"><span class="no-icon" aria-hidden="true">⚡</span><span class="grow"><b>Quick one-pager</b><span>Instant, no extra work. Built from your words: formulas, look-alikes, your weak spots, then key terms.</span></span></button>
+      <button class="opchoice ${mode === "ai" ? "on" : ""}" id="op-ai"><span class="no-icon" aria-hidden="true">✨</span><span class="grow"><b>AI one-pager</b><span>Best quality: a real summary written by your AI. A little extra: copy a prompt into ChatGPT (or any AI) and paste the reply back.</span></span></button>
+      ${mode === "ai" ? `<div class="card stack">
+        ${hasAI ? `<p class="small" style="margin:0">✅ You have an AI one-pager for this class. Want a fresh one? Do the steps again.</p>` : ""}
+        <b>1. Copy the prompt</b><p class="muted small" style="margin-top:-6px">It already has all your words, formulas and the words you miss most.</p>
+        <button class="btn ${hasAI ? "" : "primary"} block" id="op-copy">📋 Copy prompt</button>
+        <b>2. Paste it into ChatGPT, Claude or Gemini and send</b>
+        <b>3. Paste the AI's whole reply here</b><p class="muted small" style="margin-top:-6px">Tip: tap the <b>Copy</b> button on the AI's code box, then paste.</p>
+        <textarea id="op-paste" rows="4" placeholder='Paste the reply (it starts with {"title":'>${esc(pasted)}</textarea>
+        <button class="btn ${hasAI ? "" : "primary"} block" id="op-make">Make my one-pager</button></div>` : ""}
+      ${R ? `${fitNote}
+        <div class="gbtns">
+          <a class="btn block" href="#/onepager/${id}/view">👀 View here</a>
+          <button class="btn primary block" id="op-pdf">⬇️ Save PDF</button>
+          <button class="btn block" id="op-doc">⬇️ Save Word file (.docx)</button>
+        </div>
+        <p class="muted small">Want to edit it in <b>Google Docs</b>? Save the Word file, upload it to Google Drive, and open it with Google Docs.</p>
+        <div><span class="lbl">Preview</span><div class="gprev">${G.html(R.B, { layout: "page" }, R.fit)}</div></div>` : ""}
+    </div>`;
+    on("#op-quick", () => { mode = "quick"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
+    on("#op-ai", () => { mode = "ai"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
+    on("#op-copy", async () => { const t = onePagerPrompt(raw); try { await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(t); } });
+    const ta = app.querySelector("#op-paste"); if (ta) ta.oninput = () => (pasted = ta.value);
+    on("#op-make", () => {
+      let j; try { j = looseJSON(pasted); } catch (e) { return toast(e.message); }
+      if (!Array.isArray(j.sections) || !j.sections.length) return toast("No sections found in that reply. Copy the AI's whole reply and paste again.");
+      store.set(KEY, j); pasted = ""; toast("One-pager ready."); draw();
+      app.querySelector(".gbtns")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    const make = (sel, fn, ext, label) => on(sel, async () => {
+      const btn = app.querySelector(sel); btn.disabled = true; btn.textContent = "Making it…";
+      try { const R2 = result(); saveFile(await fn(R2), fname(ext)); } catch (e) { toast(e.message || "Couldn't make the file. Try again."); }
+      btn.disabled = false; btn.textContent = label;
+    });
+    make("#op-pdf", (R2) => G.pdf(R2.B, { layout: "page", fit: R2.fit }), "pdf", "⬇️ Save PDF");
+    make("#op-doc", async (R2) => G.docx(R2.B, { layout: "page", fit: R2.fit }), "docx", "⬇️ Save Word file (.docx)");
   };
   draw();
 });
@@ -3021,7 +3136,7 @@ function openParse(txt) {
   const s = String(txt || "");
   if (!cut(s)) throw new Error("That doesn't look like the AI's answer. Copy its whole reply and paste it here.");
   let j = null;
-  for (const t of [s, clean(s), quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
+  for (const t of [clean(s), s, quotes(clean(s))]) { try { j = JSON.parse(cut(t)); break; } catch {} }
   if (!j) throw new Error("The AI's reply got cut off or has a typo. Tap the Copy button on the AI's code box and paste again, or ask it to \"send the full JSON again\".");
   const list = openClean(j.open || j.questions || j);
   if (!list.length) throw new Error("No questions found in that reply.");
