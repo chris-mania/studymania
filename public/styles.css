@@ -1538,3 +1538,21 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .wrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}
 .wrow:has(input:not(:checked)){opacity:.5}.wrow:has(input:not(:checked)) b{text-decoration:line-through}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent-text);font:inherit;font-weight:700;cursor:pointer}
+/* Study guide */
+.o-guide .no-icon{background:var(--raised)}
+.gticks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.gtick{display:flex;align-items:center;gap:7px;border:2px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer}
+.gtick:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
+.gtick input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.gbtns{display:flex;flex-direction:column;gap:8px}
+.gprev{margin-top:6px;max-height:560px;overflow:auto;border-radius:10px;border:1px solid var(--line)}
+.gview{margin:0 -16px;padding:0 0 40px}
+.gpaper{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.38;padding:28px 26px;color-scheme:light}
+.gpaper h1{font-family:Arial,Helvetica,sans-serif;font-size:17.6pt;margin:0 0 2px;color:#000;letter-spacing:0}
+.gpaper .gmeta{font-size:9.9pt;margin-bottom:10pt}
+.gpaper h2{font-family:Arial,Helvetica,sans-serif;font-size:13.4pt;margin:10pt 0 3pt;color:#000}
+.gpaper ul{margin:0;padding-left:22px}.gpaper ul ul{list-style:circle}.gpaper li{margin:1.5pt 0}.gpaper b{font-weight:700;color:#000}
+.gpaper.gpage{font-size:var(--gs,8pt);line-height:1.22;column-count:var(--gc,2);column-gap:14pt;padding:20px 18px}
+.gpaper.gpage h1{column-span:all;font-size:calc(var(--gs,8pt)*1.45)}.gpaper.gpage .gmeta{column-span:all;font-size:calc(var(--gs,8pt)*.9);margin-bottom:4pt}
+.gpaper.gpage h2{font-size:calc(var(--gs,8pt)*1.12);margin:5pt 0 1pt;break-after:avoid}.gpaper.gpage p{margin:0 0 1.5pt;break-inside:avoid-column}
+@media (max-width:520px){.gpaper.gpage{column-count:1}}

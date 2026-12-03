@@ -2611,6 +2611,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
     <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
     ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire: mostly your weak words, mixed with all the rest")}
+    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
     ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Exam-style questions you answer in your own words")}
     ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off, or restart in a new order" : "Flip each card. Textbook definition and an example on the back")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Falling Words, Match Rush, Sort It and True or False Blitz. A mix of your weak words and all the rest")}
@@ -2792,6 +2793,85 @@ route(/^\/fix\/([\w-]+)$/, async (id) => {
       toast([fx.length && `${fx.length} fixed`, rm.length && `${rm.length} removed`, ad.length && `${ad.length} added`].filter(Boolean).join(" · ") + ". Your plan is updated.");
       go(`/c/${id}`);
     });
+  };
+  draw();
+});
+// ---------- Study guide: print / PDF / Word, built on the phone (public/guide.mjs) ----------
+function saveFile(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file], title: name }).catch(() => {});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
+  setCurClass(id);
+  let raw, G;
+  try { [raw, G] = await Promise.all([loadCourse(id), import("/guide.mjs")]); } catch (e) { toast(e.message || "Couldn't open the study guide."); return go(`/study/${id}`); }
+  const here = location.hash, course = { name: raw.course.name, exam_date: raw.course.exam_date };
+  const O = { layout: "guide", simple: true, book: true, ex: false, order: "topic", ...store.get("sm-guide-opts", {}) };
+  const off = new Set(store.get(`sm-guide-off-${id}`, []));
+  const pick = () => new Set(raw.cards.filter((k) => !off.has(k.id)).map((k) => k.id));
+  const opts = () => ({ ...O, pick: pick() });
+  const B = () => G.blocks(course, raw.cards, opts());
+  const save = () => { store.set("sm-guide-opts", O); store.set(`sm-guide-off-${id}`, [...off]); };
+  const fname = (ext) => `${(raw.course.name || "Study").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60)} ${O.layout === "page" ? "cheat sheet" : "study guide"}.${ext}`;
+
+  if (view) {
+    const b = B(), fit = O.layout === "page" ? G.fitOnePage(b) : null;
+    app.innerHTML = `${topbar(`/guide/${id}`)}<div class="gview">${G.html(b, O, fit)}</div>`;
+    return;
+  }
+  let showWords = false;
+  const draw = () => {
+    if (location.hash !== here) return;
+    const b = B(), n = raw.cards.length, kept = n - [...off].filter((x) => raw.cards.some((k) => k.id === x)).length;
+    const fit = O.layout === "page" && kept ? G.fitOnePage(b) : null;
+    const chip = (key, val, label) => `<button type="button" class="ochip ${O[key] === val ? "on" : ""}" data-o="${key}" data-v="${val}">${label}</button>`;
+    const tick = (key, label) => `<label class="gtick"><input type="checkbox" data-t="${key}" ${O[key] ? "checked" : ""}> ${label}</label>`;
+    const note = !fit ? "" : !fit.fits ? `<div class="otip">⚠️ Too many words to fit on one page, even with tiny text, so it goes onto 2+ pages. Easier to read: the <b>Study guide</b> layout, or uncheck some words.</div>`
+      : fit.s < 8 ? `<div class="otip">⚠️ That's a lot of words for one page, so we used ${fit.cols} columns and small ${String(fit.s).replace(/\.0+$/, "")} pt text. If it's hard to read, try the <b>Study guide</b> layout (a few pages) or uncheck some words.</div>`
+      : `<div class="otip ok">✅ Fits on one page (${fit.cols > 1 ? fit.cols + " columns, " : ""}${String(fit.s).replace(/\.0+$/, "")} pt text).</div>`;
+    app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">Study guide</div><h1 style="margin-top:4px">Make a study guide</h1>
+      <p class="muted">Simple and printable: white page, black text. View it here, save a PDF, or get a Word file you can edit.</p></div>
+      <div class="card stack">
+        <div><span class="lbl">Layout</span><div class="ochips">${chip("layout", "guide", "📄 Study guide (a few pages)")}${chip("layout", "page", "🗒️ One-page cheat sheet")}</div></div>
+        <div><span class="lbl">Next to each word</span><div class="gticks">${tick("simple", "Simple definition")}${tick("book", "Textbook definition")}${tick("ex", "Example")}</div></div>
+        <div><span class="lbl">Order</span><div class="ochips">${chip("order", "topic", "By topic")}${chip("order", "az", "A–Z")}</div></div>
+        <div><div class="spread"><span class="lbl">Words</span><button type="button" class="linkbtn" id="g-words">${showWords ? "Done" : "Choose words"}</button></div>
+          <div class="small"><b>${kept}</b> of ${plural(n, "word")}${kept === n ? " (all of them)" : ""}</div>
+          ${showWords ? `<div class="spread small" style="margin-top:8px"><button type="button" class="linkbtn" id="g-all">Check all</button><button type="button" class="linkbtn" id="g-none">Uncheck all</button></div>
+            <div class="wlist">${[...new Set(raw.cards.map((k) => k.topic || "General"))].map((t) => `<div class="wtopic">${esc(t)}</div>${raw.cards.map((k) => ((k.topic || "General") === t ? `<label class="wrow"><input type="checkbox" data-w="${esc(k.id)}" ${off.has(k.id) ? "" : "checked"}><span><b>${esc(k.term)}</b><span class="muted small">${esc(k.simple || "")}</span></span></label>` : "")).join("")}`).join("")}</div>` : ""}
+        </div>
+      </div>
+      ${note}
+      <div class="gbtns">
+        <a class="btn block" href="#/guide/${id}/view">👀 View here</a>
+        <button class="btn primary block" id="g-pdf" ${kept ? "" : "disabled"}>⬇️ Save PDF</button>
+        <button class="btn block" id="g-doc" ${kept ? "" : "disabled"}>⬇️ Save Word file (.docx)</button>
+      </div>
+      <p class="muted small">Want to edit it in <b>Google Docs</b>? Save the Word file, upload it to Google Drive, and open it with Google Docs. Just want to print or keep it? Save the PDF.</p>
+      <div><span class="lbl">Preview</span><div class="gprev">${kept ? G.html(b, O, fit) : `<p class="muted">Pick at least one word.</p>`}</div></div>
+    </div>`;
+    const re = () => { save(); const y = scrollY; draw(); scrollTo(0, y); };
+    app.querySelectorAll("[data-o]").forEach((x) => (x.onclick = () => { O[x.dataset.o] = x.dataset.v; re(); }));
+    app.querySelectorAll("[data-t]").forEach((x) => (x.onchange = () => {
+      O[x.dataset.t] = x.checked;
+      if (!O.simple && !O.book) { O[x.dataset.t === "simple" ? "book" : "simple"] = true; toast("Keep at least one definition."); }
+      re();
+    }));
+    app.querySelectorAll("[data-w]").forEach((x) => (x.onchange = () => { x.checked ? off.delete(x.dataset.w) : off.add(x.dataset.w); re(); }));
+    const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+    on("#g-words", () => { showWords = !showWords; re(); });
+    on("#g-all", () => { off.clear(); re(); });
+    on("#g-none", () => { raw.cards.forEach((k) => off.add(k.id)); re(); });
+    const make = (btnSel, fn, ext, label) => on(btnSel, async () => {
+      const btn = app.querySelector(btnSel); btn.disabled = true; btn.textContent = "Making it…";
+      try { saveFile(await fn(), fname(ext)); } catch (e) { toast(e.message || "Couldn't make the file. Try again."); }
+      btn.disabled = false; btn.textContent = label;
+    });
+    make("#g-pdf", () => G.pdf(B(), O), "pdf", "⬇️ Save PDF");
+    make("#g-doc", async () => G.docx(B(), O), "docx", "⬇️ Save Word file (.docx)");
   };
   draw();
 });
