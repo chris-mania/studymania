@@ -2613,7 +2613,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
     <div class="needgrid">
     ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest")}
     ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
-    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "4 quick games with your words")}
+    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
     ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
     ${c.missed ? opt(`/missed/${id}`, "o-miss", "🎯", "Missed words", "See and drill the words you missed", c.missed) : ""}
