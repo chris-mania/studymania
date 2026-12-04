@@ -1588,3 +1588,6 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .opchoice{padding:10px 12px;gap:10px;border-width:1.5px;border-radius:14px}
 .opchoice .no-icon{width:36px;height:36px;font-size:17px;border-radius:10px}
 .opchoice b{font-size:15px}.opchoice .grow>span{font-size:12.5px;line-height:1.35}
+/* Pause daily lessons (class page) */
+.pauserow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.pauserow .btn{flex:none}.pauserow.on{border-top:0;background:var(--accent-soft);border-radius:12px;padding:10px 12px}

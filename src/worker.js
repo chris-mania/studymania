@@ -448,6 +448,12 @@ async function api(req, env, url) {
           b.color !== undefined ? (parseInt(b.color, 10) || 0) % 8 : course.color, p.more_total, p.more_have, p.more_every, p.more_share, p.notes_done, course.id).run();
       return json({ ok: true });
     }
+    if (sub === "/pause" && method === "POST") {
+      // Pause daily lessons for this class (it still has flashcards, games, review). Never protects the streak.
+      const b = await readBody(req);
+      await env.DB.prepare("UPDATE courses SET paused = ? WHERE id = ?").bind(b.on ? 1 : 0, course.id).run();
+      return json({ ok: true });
+    }
     if (sub === "/finish" && method === "POST") {
       const b = await readBody(req);
       await env.DB.prepare("UPDATE courses SET archived = ? WHERE id = ?").bind(b.on ? 1 : 0, course.id).run();

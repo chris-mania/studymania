@@ -39,7 +39,7 @@ function goalInfo() {
     const total = Math.max(t.lessons || 0, ME.courses.reduce((a, c) => a + (c.plan?.todayDone || 0), 0));
     return { goal: planned, did, bonus: Math.max(0, total - did), unit: "lesson", done: ME.courses.every((c) => !(c.plan?.todayLeft > 0)) };
   }
-  const goal = ME.user.daily_goal, lessonsLeft = ME.courses.some((c) => c.next);
+  const goal = ME.user.daily_goal, lessonsLeft = ME.courses.some((c) => c.next && !c.paused && !c.archived);
   const did = lessonsLeft ? t.lessons || 0 : t.rounds || 0;
   return { goal, did: Math.min(did, goal), bonus: Math.max(0, did - goal), unit: lessonsLeft ? "lesson" : "round", done: did >= goal };
 }
@@ -578,8 +578,8 @@ function upNext() {
   // Exam today or tomorrow and today's lessons are done: cram.
   if ((c = f((x) => x.exam_date && daysUntil(x.exam_date) >= 0 && daysUntil(x.exam_date) <= 1)))
     return { c, k: "cram", title: daysUntil(c.exam_date) ? "Exam tomorrow: cram time" : "Exam today: last cram", sub: `Rapid fire through every word, weakest first${c.missed ? ` · ${c.missed} missed words saved` : ""}` };
-  if ((c = f((x) => x.due > 0 && !reviewSkipped(x.id))) || (c = f((x) => x.next))) {
-    if (c.next && (c.plan.todayLeft > 0 || !c.due || reviewSkipped(c.id))) return { c, k: "next", title: `Lesson ${c.next.n} · ${c.next.topic}`, sub: `${plural(c.next.words, "new word")}${c.learned ? " + 3 throwbacks" : ""} · about ${c.next.words + 1} min` };
+  if ((c = f((x) => x.due > 0 && !reviewSkipped(x.id))) || (c = f((x) => x.next && !x.paused))) {
+    if (c.next && !c.paused && (c.plan.todayLeft > 0 || !c.due || reviewSkipped(c.id))) return { c, k: "next", title: `Lesson ${c.next.n} · ${c.next.topic}`, sub: `${plural(c.next.words, "new word")}${c.learned ? " + 3 throwbacks" : ""} · about ${c.next.words + 1} min` };
     return { c, k: "review", title: "Review", sub: `${plural(Math.min(12, c.due), "word")} from earlier lessons · about ${reviewMins(c.due)} min` };
   }
   if ((c = cs[0])) return c.plan.phase === "review" ? { c, k: "exam", title: "Practice exam", sub: "Final sweep: see what still needs work" } : { c, k: "quiz", title: "Practice quiz", sub: "10 quick questions on what you've learned" };
@@ -597,7 +597,7 @@ route(/^\/$/, () => {
   const days = Array.from({ length: 7 }, (_, i) => addDays(todayStr(), i - 6));
   const hit = new Set(today.recent.filter((r) => r.rounds > 0).map((r) => r.day));
   const nx = upNext();
-  const items = courses.filter((c) => c.total && c.id !== nx?.c.id).map((c) => ({ c, lessons: c.plan.todayLeft, due: reviewSkipped(c.id) ? 0 : c.due, review: c.plan.phase === "review" })).filter((x) => x.lessons || x.due || x.review || (G.done && x.c.next));
+  const items = courses.filter((c) => c.total && c.id !== nx?.c.id).map((c) => ({ c, lessons: c.plan.todayLeft, due: reviewSkipped(c.id) ? 0 : c.due, review: c.plan.phase === "review" })).filter((x) => x.lessons || x.due || x.review || (G.done && x.c.next && !x.c.paused));
   const gap = user.last_study_day ? daysBetween(user.last_study_day, todayStr()) : 0;
   const back = user.freeze_needed ? `<div class="notice">❄️ <b style="display:inline">You missed ${plural(user.freeze_needed, "day")}.</b> A streak freeze will save your ${user.streak}-day streak as soon as you finish a lesson today.</div>`
     : gap === 2 && user.streak && courses.some((c) => c.plan.perDay) ? `<div class="notice">📅 <b style="display:inline">You missed yesterday. No stress.</b> Same number of lessons a day: your next few lessons just have a few extra words until you're caught up. Finish today's to keep going.</div>`
@@ -623,7 +623,8 @@ route(/^\/$/, () => {
         <div class="grow hero-text">
           <div class="h2-streak">${user.streak}-day streak</div>
           <p class="h2-goal ${G.done ? "done" : ""}">${user.paused_since ? "🏖️ On break · your streak is saved" : !courses.length ? "Add a class when you're ready to start" : G.done ? `✓ Done for today · ${did} of ${plural(goal, G.unit)}` : `${did} of ${plural(goal, G.unit)} today`}${G.bonus ? ` <span class="pill acc">+${G.bonus} bonus</span>` : ""}</p>
-          ${!lit && !user.paused_since && plannedToday() > 0 ? `<p class="small" style="margin:0;color:var(--flame);font-weight:700">🔥 Do a lesson to keep your streak</p>` : ""}
+          ${!lit && !user.paused_since && plannedToday() > 0 ? `<p class="small" style="margin:0;color:var(--flame);font-weight:700">🔥 Do a lesson to keep your streak</p>`
+            : !lit && !user.paused_since && user.streak && allPaused() ? `<p class="small" style="margin:0;color:var(--flame);font-weight:700">🔥 Study anything to keep your streak</p>` : ""}
         <div class="h2-pills"><a class="pill rankpill" href="#/ranks" aria-label="Your rank: ${esc(rankOf(user.xp).name)}">${emblemSVG(rankOf(user.xp), 22)}<span>${esc(rankOf(user.xp).name)}</span></a><span class="pill xp-pill">⚡ ${fmt(user.xp)}</span>${user.freezes ? `<span class="pill" title="Streak freezes: each one covers a missed day">❄️ ${user.freezes}</span>` : ""}</div>
         </div>
       </div>
@@ -636,6 +637,7 @@ route(/^\/$/, () => {
       : allClassesDone() ? `<section class="card breakcard"><b>🏖️ All your classes are done</b><span class="muted small">Between semesters? Pause your streak for free until you add a new class. No freezes used.</span><button class="btn sm primary" id="brk-on">Pause my streak</button></section>`
       : allLessonsDone() ? `<section class="card breakcard"><b>🎉 Every lesson is learned</b><span class="muted small">${courses.some((c) => c.plan.drill) ? "Until your exam, your daily lesson is a short tricky-word lesson that keeps your streak going. Rather take a break? " : ""}Pause your streak for free. It waits for you, no freezes used, and starts again when you study.</span><button class="btn sm" id="brk-on">Pause my streak</button></section>` : ""}
     ${back}
+    ${!user.paused_since && allPaused() ? `<div class="notice">⏸️ <b style="display:inline">All your classes are paused.</b> No daily lessons until you resume one. To keep your streak, do any review, flashcards, game or practice exam each day.</div>` : ""}
     ${courses.filter((c) => c.plan.more?.overdue).map((c) => `<div class="notice">📥 <b style="display:inline">New notes or slides for ${esc(c.name)} yet?</b> Add them so your plan stays right. <a href="#/add/${c.id}" style="font-weight:700">Add them</a> · <a href="#/c/${c.id}">That's everything</a></div>`).join("")}
     ${courses.reduce((a, c) => a + (c.plan.todayLeft || 0), 0) > 6 ? `<div class="notice warn"><b>Heads up: your subjects add up to ${courses.reduce((a, c) => a + (c.plan.todayLeft || 0), 0)} lessons today.</b> Exams close together? Start one earlier or add review days in its plan.</div>` : ""}
     ${setupCard()}
@@ -662,7 +664,7 @@ route(/^\/$/, () => {
       const due = reviewSkipped(c.id) ? 0 : c.due || 0, left = c.plan.todayLeft || 0, doneToday = c.plan.perDay && !left && c.plan.todayDone;
       return `<a class="ctile ${c.archived ? "finished" : ""}" href="#/c/${c.id}" style="--sc:${colorVar(c.color)}">
         <b class="ct-name">${esc(c.name)}</b>
-        ${c.archived ? `<span class="ct-exam">Finished ✓</span>` : examText(c) ? `<span class="ct-exam ${n !== null && n <= 7 ? "warn" : ""}">${examText(c)}</span>` : ""}
+        ${c.archived ? `<span class="ct-exam">Finished ✓</span>` : c.paused ? `<span class="ct-exam">⏸️ Paused</span>` : examText(c) ? `<span class="ct-exam ${n !== null && n <= 7 ? "warn" : ""}">${examText(c)}</span>` : ""}
         <div class="bar" role="img" aria-label="${pct}% learned"><i style="width:0" data-w="${pct}"></i></div>
         <span class="ct-meta">${c.learned}/${c.total}${left ? ` · <b>${plural(left, "lesson")}</b>` : doneToday ? ` · <b class="ok">✓ done</b>` : ""}${due ? ` · 🔁 ${due}` : ""}</span>
       </a>`;
@@ -700,6 +702,8 @@ async function loadLeaderPreview() {
 
 // Every class is finished (no lessons left and no exam coming): you can pause your streak for a break.
 // Every lesson in every class is learned (exams may still be coming): you can pause your streak too.
+// Every active class is paused: there's no daily lesson, but the streak still needs some study each day.
+const allPaused = () => { const a = ME.courses.filter((c) => !c.archived && c.total); return a.length > 0 && a.every((c) => c.paused); };
 const allLessonsDone = () => ME.courses.length > 0 && ME.courses.some((c) => c.total) && ME.courses.every((c) => c.archived || (!c.next && !c.plan.more));
 const allClassesDone = () => ME.courses.length > 0 && ME.courses.every((c) => c.archived || (!c.next && !(c.exam_date && daysUntil(c.exam_date) >= 0)));
 // ---------- the Maniac pet, the shop, ranks ----------
@@ -1907,7 +1911,8 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   const c = d.course;
   const draw = () => {
-    const T = todayStr(), lp = lessonsAndPlan(c, d.cards, d.progress, T), p = lp.plan;
+    const T = todayStr(), lp = lessonsAndPlan(c, d.cards, d.progress, T),
+      p = c.paused && !c.archived ? { ...lp.plan, perDay: 0, todayLeft: 0, todayDone: 0, label: "Paused · no daily lessons until you resume" } : lp.plan;
     d.lessons = lp.lessons;
     const left = d.lessons.filter((l) => !lessonDone(d, l)), nextL = left[0];
     const learned = d.cards.filter((k) => isLearned(d, k)).length;
@@ -1930,7 +1935,9 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
           <button class="btn sm" id="c-plan">Change</button></div>
         <div class="bar"><i class="strong" style="width:${(strong / d.cards.length) * 100 || 0}%;z-index:1"></i><i style="width:${(learned / d.cards.length) * 100 || 0}%"></i></div>
         <div class="spread small"><span><b>${learned}</b> <span class="muted">of ${d.cards.length} learned</span></span><span><b>${strong}</b> <span class="muted">locked in</span></span></div>
-        ${nextL ? `<button class="btn primary block" id="c-next">${p.todayLeft ? "Start" : "Get ahead with"} lesson ${nextL.n}</button>` : ""}
+        ${nextL && !c.paused ? `<button class="btn primary block" id="c-next">${p.todayLeft ? "Start" : "Get ahead with"} lesson ${nextL.n}</button>` : ""}
+        ${c.archived ? "" : c.paused ? `<div class="pauserow on"><span class="small">⏸️ <b>Daily lessons paused.</b> <span class="muted">${learned < d.cards.length ? `${plural(d.cards.length - learned, "word")} left${c.exam_date && daysUntil(c.exam_date) >= 0 ? ` · exam in ${plural(daysUntil(c.exam_date), "day")}` : ""}. When you resume, they're spread over the days left.` : "Flashcards, games and review still work."}</span></span><button class="btn sm primary" id="c-pause" data-on="0">▶️ Resume</button></div>`
+          : `<div class="pauserow"><span class="muted small">Want to focus on another class?</span><button class="btn sm" id="c-pause" data-on="1">⏸️ Pause daily lessons</button></div>`}
         ${d.exams.length ? `<p class="muted small">Practice exams: ${d.exams.slice(0, 4).map((e) => `<b style="color:var(--fg)">${Math.round((e.score / e.total) * 100)}%</b> ${niceDate(e.day).replace(/^\w+, /, "")}`).join(" · ")}</p>` : ""}
       </div>
       <div class="card stack">
@@ -1975,6 +1982,13 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     if ($("c-next")) $("c-next").onclick = () => go(`/s/${id}/lesson/${nextL.n}`);
     const setFinished = async (on) => { try { await api(`/courses/${id}/finish`, { method: "POST", body: { on } }); await loadMe(); } catch (e) { return toast(e.message); } toast(on ? "Class finished. Its words stay for cram and practice. ✓" : "Lessons are back on."); go(on ? "/" : `/c/${id}`); };
     if ($("c-finish")) $("c-finish").onclick = () => setFinished(true);
+    if ($("c-pause")) $("c-pause").onclick = async () => {
+      const on = $("c-pause").dataset.on === "1";
+      if (on && !(await confirmSheet(`Pause ${c.name}?`, `No daily lessons or tricky-word lessons from this class until you resume. Flashcards, games, review and practice exams still work. Pausing doesn't save your streak: you still need to study something each day.`, "⏸️ Pause daily lessons"))) return;
+      try { await api(`/courses/${id}/pause`, { method: "POST", body: { on } }); await loadMe(); } catch (e) { return toast(e.message); }
+      toast(on ? "Paused. Resume anytime." : "Daily lessons are back on.");
+      render();
+    };
     if ($("c-unfinish")) $("c-unfinish").onclick = () => setFinished(false);
     if ($("c-newexam")) $("c-newexam").onclick = async () => { if (c.archived) await setFinished(false); $("c-plan").click(); toast("Set the new exam date, then add your new notes."); };
     $("c-review").onclick = () => (due ? go(`/s/${id}/review/all`) : toast("Nothing due yet. Try rapid fire instead."));
