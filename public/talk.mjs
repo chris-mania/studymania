@@ -14,7 +14,11 @@ export function cleanTalkData(d = {}) {
     intro: s(d.intro, 1500),
     outro: s(d.outro, 1500),
     slides: arr(d.slides, 60, (x) => {
-      const o = { title: s(x?.title, 120), open: s(x?.open, 800), points: arr(x?.points, 8, (p) => s(p, 400)), close: s(x?.close, 800), keys: keys(x?.keys), mine: x?.mine === false ? false : true };
+      // "Slide 9 — Selling a lifestyle" → n: 9, title: "Selling a lifestyle" (so the app can say which real slide it is)
+      let title = s(x?.title, 160), n = parseInt(x?.n, 10) || 0;
+      const m = title.match(/^(?:slide|part)\s*#?\s*(\d{1,3})\s*[—–:\-.)]*\s*/i);
+      if (m) { n = n || +m[1]; title = title.slice(m[0].length); }
+      const o = { n: n > 0 && n < 500 ? n : 0, title: title.slice(0, 120), open: s(x?.open, 800), points: arr(x?.points, 8, (p) => s(p, 400)), close: s(x?.close, 800), keys: keys(x?.keys), hook: s(x?.hook, 160), mine: x?.mine === false ? false : true };
       return o.title || o.open || o.points.length || o.close ? o : null;
     }),
     script: arr(d.script, 60, (x) => (s(x?.text, 3000) ? { label: s(x?.label, 80), text: s(x?.text, 3000) } : null)),
