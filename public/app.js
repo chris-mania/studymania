@@ -4934,9 +4934,10 @@ route(/^\/talk\/([\w-]+)$/, async (id) => {
         ${mySlides.length > 1 && O.style !== "hot" ? `<div><span class="lbl">${t.kind === "pitch" ? "Parts" : "Slides"}</span><div class="ochips hardchips"><button class="ochip ${!O.slides ? "on" : ""}" data-sl="all">All</button>${mySlides.map(([s, i]) => `<button class="ochip ${O.slides?.includes(i) ? "on" : ""}" data-sl="${i}">${t.kind === "pitch" ? esc(s.title || i + 1) : i + 1}</button>`).join("")}</div></div>` : ""}</div>
       <div class="card stack"><b>How do you like to prepare?</b>
         <div class="tstyles">${styles.map(([s, [nm, sub]]) => `<button class="tstyle ${O.style === s ? "on" : ""}" data-st="${s}"><b>${nm}</b><small>${sub}</small></button>`).join("")}</div></div>
-      ${resumable() ? `<button class="btn primary block" id="tv-cont">▶ Continue where I left off</button><button class="btn block" id="tv-go">Start over</button>`
+      ${resumable() ? `<button class="btn primary block" id="tv-cont">▶ Continue where I left off</button><button class="btn block" id="tv-go">New round (keeps what you learned)</button>`
         : `<button class="btn primary block" id="tv-go" ${n ? "" : "disabled"}>${n ? `Start · ${plural(n, "part")}` : "Pick something to practice"}</button>`}
       <p class="muted small" style="text-align:center;margin:-4px 0 0">⚡ ${R.xp_today}/${R.cap} XP today from this. ${ME.courses.some((c) => !c.paused && c.plan?.todayLeft > 0) ? "Practice lights your 🔥 streak on days you have no lessons left." : "No lessons waiting today, so practice lights your 🔥 streak."}</p>
+      ${O.style === "word" && Object.keys(prog.lv || {}).length ? `<button class="linkbtn" id="tv-reset" style="align-self:center">↺ Restart memorizing from scratch</button>` : ""}
       <a class="btn block" href="#/talk/${id}/all">🃏 Look over everything (no quiz)</a>
       <div class="tvlinks"><a href="#/talk/${id}/edit">✏️ Edit</a><a href="#/talk/${id}/make">🤖 Redo with AI</a><button class="linkbtn" id="tv-del">🗑️ Delete</button></div></div>`;
     const save = () => store.set(SK, O);
@@ -4949,6 +4950,7 @@ route(/^\/talk\/([\w-]+)$/, async (id) => {
     app.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { O.style = b.dataset.st; save(); draw(); }));
     app.querySelector("#tv-go").onclick = () => go(`/talk/${id}/go/new`);
     const tc = app.querySelector("#tv-cont"); if (tc) tc.onclick = () => go(`/talk/${id}/go`);
+    const tr = app.querySelector("#tv-reset"); if (tr) tr.onclick = () => { if (confirm("Restart memorizing from scratch? Everything starts back at \"Read it\".")) go(`/talk/${id}/go/reset`); };
     app.querySelector("#tv-del").onclick = async () => {
       if (!confirm(`Delete "${t.title}"? This can't be undone.`)) return;
       try { await api(`/talks/${id}`, { method: "DELETE" }); await loadMe(); toast("Deleted."); go("/"); } catch (e) { toast(e.message); }
@@ -5048,7 +5050,7 @@ function talkLearn(id, t, R, items, prog, fresh) {
     if (ps.length < 2) { items.push(x); continue; }
     const half = (i) => ps.length === 2 ? (i ? "2nd half" : "1st half") : `part ${i + 1} of ${ps.length}`;
     ps.forEach((p, i) => items.push({ ...x, id: `${x.id}~${i + 1}`, ans: p, before: ps.slice(0, i).join(" "), piece: half(i).replace(/^./, (c) => c.toUpperCase()),
-      say: `Say ONLY the ${half(i)} of this line.${i ? " The part before it is shown so you know where you are." : ""}${i < ps.length - 1 ? ` Stop after "…${p.split(/\s+/).slice(-4).join(" ")}"` : ""}` }));
+      say: `Say ONLY ${ps.length === 2 ? "the " : ""}${half(i)} of this line.${i ? " The part before it is shown so you know where you are." : ""}${i < ps.length - 1 ? ` Stop after "…${p.split(/\s+/).slice(-4).join(" ")}"` : ""}` }));
     items.push({ ...x, together: ps.length, needs: ps.map((_, i) => `${x.id}~${i + 1}`), say: `Say the WHOLE line, all ${ps.length} parts together.` });
   }
   const whole = items.filter((x) => !x.piece);
@@ -5138,7 +5140,7 @@ function talkLearn(id, t, R, items, prog, fresh) {
       : "No help this time. Say it from memory.";
     const match = shown && s === 3 && typed.trim() ? Math.round(talkMatch(typed, x.ans) * 100) : null;
     app.innerHTML = `<div class="stack opq talkgo">
-      <div class="fctop"><a class="btn ghost small" href="#/talk/${id}" aria-label="Save and exit">✕</a><div class="bar grow"><i style="width:${pct}%"></i></div></div>
+      <div class="fctop"><a class="btn ghost small" href="#/talk/${id}" aria-label="Save and exit">✕</a><div class="bar grow"><i style="width:${pct}%"></i></div><button class="btn ghost small" id="tg-restart" title="Restart from scratch">↺ Restart</button></div>
       ${strip(x)}
       <div class="spread"><span class="lsteps">${final ? `<b>Final run · ${whole.length - final.length + 1}/${whole.length}</b>` : reviewing ? `<b>🔁 Quick check</b>` : LEARN_STEPS.map((n, i) => `<i class="${i < s ? "done" : i === s ? "on" : ""}">${i + 1}</i>`).join("") + `<b>${LEARN_STEPS[s]}</b>`}</span><span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
       ${reviewing ? `<div class="trevisit">🔁 Quick check on <b>${esc(x.gname)}</b>, which you already learned. Say it from memory.</div>` : back ? `<div class="trevisit">🔁 Back to <b>${esc(x.gname)}</b>. Do you still remember it?</div>` : !final && s === 0 ? `<div class="trevisit new">🆕 New: <b>${esc(x.gname)}</b></div>` : ""}
@@ -5154,6 +5156,7 @@ function talkLearn(id, t, R, items, prog, fresh) {
     </div>`;
     const ta = app.querySelector("#tg-ans"); if (ta) ta.oninput = () => (typed = ta.value);
     micBind((v) => (typed = v));
+    app.querySelector("#tg-restart")?.addEventListener("click", () => { if (confirm("Restart memorizing these from scratch? Everything starts back at \"Read it\".")) { micStop(); go(`/talk/${id}/go/reset`); } });
     app.querySelector("#tg-back")?.addEventListener("click", () => { micStop(); st[x.id] = s - 1; prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, s - 1) || prog.lv[x.id]; stay = true; typed = ""; saveSess(); send(null); draw(); scrollTo(0, 0); });
     app.querySelector("#tg-show")?.addEventListener("click", () => {
       micStop();
@@ -5215,7 +5218,7 @@ route(/^\/talk\/([\w-]+)\/all$/, async (id) => {
   };
   draw();
 });
-route(/^\/talk\/([\w-]+)\/go(\/new)?$/, async (id, fresh) => {
+route(/^\/talk\/([\w-]+)\/go(\/new|\/reset)?$/, async (id, fresh) => {
   const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
   if (location.hash !== here0) return;
   if (fresh) history.replaceState(null, "", `#/talk/${id}/go`);
@@ -5224,6 +5227,7 @@ route(/^\/talk\/([\w-]+)\/go(\/new)?$/, async (id, fresh) => {
   let items = talkItems(t, new Set(hot ? ["qa"] : O.parts), O.slides);
   if (!items.length) return go(`/talk/${id}`);
   const prog = { r: {}, ...(t.progress || {}) };
+  if (fresh === "/reset") { const base = new Set(items.map((x) => x.id)); for (const k of Object.keys(prog.lv || {})) if (base.has(k.split("~")[0])) delete prog.lv[k]; for (const k of Object.keys(prog.r || {})) if (base.has(k.split("~")[0])) delete prog.r[k]; delete prog.sess; }
   if (style === "word") return talkLearn(id, t, R, items, prog, !!fresh);
   const key = talkKey(style, items), sv = !fresh && prog.sess?.key === key ? prog.sess : null, byId = Object.fromEntries(items.map((x) => [x.id, x]));
   if (hot) items = shuffle(items).map((x) => ({ ...x, cue: shuffle([x.cue, ...(x.alts || [])])[0] }));

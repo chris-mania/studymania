@@ -1,5 +1,5 @@
 // Study Mania service worker: offline app shell + daily reminder notifications.
-const CACHE = "sm-v154";
+const CACHE = "sm-v155";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/prompt.js", "/shared.mjs", "/talk.mjs", "/local.mjs", "/pet.mjs", "/boss.mjs", "/social.mjs", "/manifest.webmanifest", "/icons/sm-icon-192.png?v=3", "/logo-light.png", "/logo-dark.png"];
 
 self.addEventListener("install", (e) => {
