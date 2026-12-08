@@ -5055,9 +5055,11 @@ function talkLearn(id, t, R, items, prog, fresh) {
   const here = location.hash, byId = Object.fromEntries(items.map((x) => [x.id, x])), groups = [...new Set(items.map((x) => x.grp))];
   prog.lv = prog.lv || {};
   const sv = !fresh && prog.sess?.key === key ? prog.sess : null, L = (a) => (a || []).map((i) => byId[i]).filter(Boolean);
-  let st = {}, flip = {}, pending, active, learned, shaky, final = null, cur = null, stay = false, refresh = false, steps = 0, due = {}, gap = {}, reviewing = null, lastRv = 0;
+  let st = {}, flip = {}, pending, active, learned, shaky, final = null, cur = null, stay = false, refresh = false, steps = 0, due = {}, gap = {}, reviewing = null, lastRv = 0, fin = {};
   if (sv) {
-    st = { ...sv.st }; flip = { ...(sv.flip || {}) }; pending = L(sv.pending); active = L(sv.active); learned = new Set(sv.learned || []); shaky = new Set(sv.shaky || []); final = sv.final ? L(sv.final) : null;
+    st = { ...sv.st }; flip = { ...(sv.flip || {}) }; active = L(sv.active); learned = new Set((sv.learned || []).filter((i) => byId[i]));
+    // Rebuild what's left from the current list, so nothing gets lost if the line pieces changed since you saved.
+    pending = items.filter((x) => !active.includes(x) && !learned.has(x.id)); for (const x of items) if (st[x.id] == null) st[x.id] = x.together ? 1 : 0; shaky = new Set(sv.shaky || []); final = sv.final ? L(sv.final) : null;
     cur = byId[sv.cur] || null; stay = !!cur && active[0] === cur; refresh = true; steps = sv.steps || 0; due = { ...(sv.due || {}) }; gap = { ...(sv.gap || {}) };
   } else {
     // Lines you learned on another day start with a quick from-memory check; half-learned ones go one step back.
@@ -5075,12 +5077,13 @@ function talkLearn(id, t, R, items, prog, fresh) {
     // Like lessons: lines you already finished pop back up for a quick from-memory check while you learn the next ones
     // (sooner if you struggled, later each time you nail it).
     reviewing = null;
-    const rv = (active.length || pending.length) && steps - (lastRv || 0) >= 3 && whole.find((y) => learned.has(y.id) && due[y.id] != null && due[y.id] <= steps && y !== cur);
+    const rv = (active.length || pending.length) && steps - (lastRv || 0) >= 2 && whole.find((y) => learned.has(y.id) && due[y.id] != null && due[y.id] <= steps && y !== cur);
     if (rv) lastRv = steps;
     if (rv) { reviewing = rv; return rv; }
     // Bring in the next line when there's nothing to work on, or every line in play is past "Fill the gaps".
     const ready = (y) => !y.needs || y.needs.every((n) => learned.has(n));
-    if (pending.length && ready(pending[0]) && (!active.length || (active.length < 3 && active.every((x) => st[x.id] >= 2)))) active.unshift(pending.shift());
+    const nx = pending.find(ready);
+    if (nx && (!active.length || (active.length < 3 && active.every((x) => st[x.id] >= 2)))) { pending.splice(pending.indexOf(nx), 1); active.unshift(nx); }
     if (!active.length) return null;
     if (active.length > 1 && active[0] === cur) active.push(active.shift());
     return active[0];
@@ -5160,15 +5163,14 @@ function talkLearn(id, t, R, items, prog, fresh) {
     app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
       const r = b.dataset.r; prog.r[x.id] = r;
       steps++;
-      if (final) { final.shift(); if (r !== "nailed") { shaky.add(x.id); prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, 3); } }
+      if (final) { final.shift(); if (r !== "nailed") { shaky.add(x.id); prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, 3); fin[x.id] = (fin[x.id] || 0) + 1; if (fin[x.id] <= 2) final.push(x); } }
       else if (reviewing) {
-        if (r === "nailed") { gap[x.id] = (gap[x.id] || 4) * 2; due[x.id] = steps + gap[x.id]; }
-        else if (r === "partly") due[x.id] = steps + 2;
-        else { learned.delete(x.id); delete due[x.id]; st[x.id] = 2; active.push(x); shaky.add(x.id); prog.lv[x.id] = 2; }
+        if (r === "nailed") { gap[x.id] = Math.min(6, (gap[x.id] || 3) + 1); due[x.id] = steps + gap[x.id]; }
+        else { learned.delete(x.id); delete due[x.id]; st[x.id] = r === "partly" ? 2 : 1; active.unshift(x); stay = true; cur = x; shaky.add(x.id); prog.lv[x.id] = st[x.id]; gap[x.id] = 3; toast(r === "partly" ? "Let's go over that one again with first letters." : "No worries. Let's relearn that one."); }
         reviewing = null;
       } else {
         if (r === "nailed") st[x.id]++; else if (r === "missed") { st[x.id] = Math.max(s === 3 ? 1 : 0, s - 1); shaky.add(x.id); } else flip[x.id] = (flip[x.id] || 0) + 1;
-        if (st[x.id] >= 4) { learned.add(x.id); active.splice(active.indexOf(x), 1); if (!x.piece) { gap[x.id] = 4; due[x.id] = steps + 4; } }
+        if (st[x.id] >= 4) { learned.add(x.id); active.splice(active.indexOf(x), 1); if (!x.piece) { gap[x.id] = 3; due[x.id] = steps + 3; for (const y of whole) if (y !== x && learned.has(y.id) && whole.indexOf(y) < whole.indexOf(x)) due[y.id] = Math.min(due[y.id] ?? steps, steps); } }
         else active.push(active.shift());
         prog.lv[x.id] = Math.max(st[x.id], learned.has(x.id) ? 4 : 0);
       }
