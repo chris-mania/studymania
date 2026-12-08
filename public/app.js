@@ -226,8 +226,8 @@ function offlineView(e) {
   const steps = offline
     ? [`Check your Wi-Fi or data. Your phone looks offline.`, homeApp ? "Then close the app and open it again." : "Then refresh this page."]
     : homeApp
-      ? ["Close the app all the way (swipe it up and away), then open it again.", "Still stuck? Open <b>studymania.app</b> in Safari (or your browser) and sign in there."]
-      : ["Refresh this page.", "Still stuck? Close this tab, open <b>studymania.app</b> again and sign in."];
+      ? ["Close the app all the way (swipe it up and away), then open it again.", "Didn't work? Keep doing it: close it all the way and reopen. It can take <b>3 to 5 tries</b> when the connection is weird.", "Still stuck? Open <b>studymania.app</b> in Safari (or your browser) and sign in there."]
+      : ["Refresh this page.", "Didn't work? Keep refreshing, or close the tab and reopen it. It can take <b>3 to 5 tries</b> when the connection is weird.", "Still stuck? Open <b>studymania.app</b> in a new tab and sign in."];
   app.innerHTML = `<div class="cele offline"><div class="big-emoji">📡</div><h2>Can't reach Study Mania</h2>
     <p class="muted" style="margin:0">${offline ? "You're offline right now." : "We'll be back shortly."} Your progress and streak are saved.</p>
     <ol class="offsteps">${steps.map((t) => `<li>${t}</li>`).join("")}</ol>
