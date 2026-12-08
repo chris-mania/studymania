@@ -4741,7 +4741,7 @@ Also add 5 to 8 likely audience questions in "qa".`,
     qa: `This is a Q&A / defense (no slides). Put 12 to 20 likely questions in "qa", including the tough ones (mark those "tough": true).
 - "q": the question. "alt": 2 other ways it could be asked.
 - "a": my direct answer, 1 to 3 sentences (20 to 40 seconds out loud).
-- "why": the reasoning or proof behind it (1 to 2 sentences).
+- "why": the reasoning or proof behind MY answer, in my voice (1 to 2 sentences). Not what the question is testing.
 - "follow": the follow-up question they'd most likely ask next.
 - "keys": the exact numbers, names and terms my answer must include.
 Leave "slides" and "script" empty.`,
@@ -5022,15 +5022,21 @@ function talkChunks(ans) {
 }
 // A long line (or two sentences) is learned in pieces first, then put together.
 function talkSplit(text) {
-  const words = (s) => s.split(/\s+/).filter(Boolean).length;
-  if (words(text) <= 14) return [text];
-  let segs = String(text).split(/(?<=[.!?])\s+/);
-  if (segs.length < 2) segs = String(text).split(/(?<=[,;:—–])\s+/);
-  if (segs.length < 2) return [text];
-  const out = []; let cur = "";
-  for (const s of segs) { if (cur && words(cur) + words(s) > 16) { out.push(cur); cur = s; } else cur = cur ? cur + " " + s : s; }
-  if (cur) out.push(cur);
-  if (out.length > 1 && words(out[out.length - 1]) < 4) out[out.length - 2] += " " + out.pop();
+  // Anything but a short line gets split in two (three if it's really long), at the most natural spot near the middle:
+  // after a comma or period, or before a word like "because", "and", "but", "which".
+  const ws = String(text).split(/\s+/).filter(Boolean);
+  if (ws.length <= 10) return [String(text)];
+  const JOIN = /^(because|and|but|which|so|while|instead|where|when|that|by|to|rather|then|or)$/i;
+  const cut = (w) => {
+    let best = Math.round(w.length / 2), score = 99;
+    for (let i = Math.max(1, Math.ceil(w.length * 0.25)); i <= Math.floor(w.length * 0.75); i++) {
+      const nat = /[.!?]$/.test(w[i - 1]) ? -1.5 : /[,;:—–]$/.test(w[i - 1]) ? 0 : JOIN.test(w[i].replace(/[^a-z]/gi, "")) ? 1 : 4, d = Math.abs(i - w.length / 2) / w.length * 6 + nat;
+      if (d < score) { score = d; best = i; }
+    }
+    return [w.slice(0, best).join(" "), w.slice(best).join(" ")];
+  };
+  let out = cut(ws);
+  while (out.length < 4) { const n = out.map((x) => x.split(" ").length), k = n.indexOf(Math.max(...n)); if (n[k] <= 16) break; out.splice(k, 1, ...cut(out[k].split(" "))); }
   return out;
 }
 const talkBlank = (c) => c.split(/\s+/).map((w) => w.replace(/^([^a-z0-9]*[a-z0-9])([a-z0-9'’]*)/i, (_, a, b) => a + "_".repeat(Math.min(b.length, 5)))).join(" ");
@@ -5042,17 +5048,17 @@ function talkLearn(id, t, R, items, prog, fresh) {
     if (ps.length < 2) { items.push(x); continue; }
     const half = (i) => ps.length === 2 ? (i ? "2nd half" : "1st half") : `part ${i + 1} of ${ps.length}`;
     ps.forEach((p, i) => items.push({ ...x, id: `${x.id}~${i + 1}`, ans: p, before: ps.slice(0, i).join(" "), piece: half(i).replace(/^./, (c) => c.toUpperCase()),
-      say: `Say ONLY the ${half(i)} of this line.${i ? " The part before it is shown so you know where you are." : ` Stop after "…${p.split(/\s+/).slice(-4).join(" ")}"`}` }));
+      say: `Say ONLY the ${half(i)} of this line.${i ? " The part before it is shown so you know where you are." : ""}${i < ps.length - 1 ? ` Stop after "…${p.split(/\s+/).slice(-4).join(" ")}"` : ""}` }));
     items.push({ ...x, together: ps.length, needs: ps.map((_, i) => `${x.id}~${i + 1}`), say: `Say the WHOLE line, all ${ps.length} parts together.` });
   }
   const whole = items.filter((x) => !x.piece);
   const here = location.hash, byId = Object.fromEntries(items.map((x) => [x.id, x])), groups = [...new Set(items.map((x) => x.grp))];
   prog.lv = prog.lv || {};
   const sv = !fresh && prog.sess?.key === key ? prog.sess : null, L = (a) => (a || []).map((i) => byId[i]).filter(Boolean);
-  let st = {}, flip = {}, pending, active, learned, shaky, final = null, cur = null, stay = false, refresh = false;
+  let st = {}, flip = {}, pending, active, learned, shaky, final = null, cur = null, stay = false, refresh = false, steps = 0, due = {}, gap = {}, reviewing = null, lastRv = 0;
   if (sv) {
     st = { ...sv.st }; flip = { ...(sv.flip || {}) }; pending = L(sv.pending); active = L(sv.active); learned = new Set(sv.learned || []); shaky = new Set(sv.shaky || []); final = sv.final ? L(sv.final) : null;
-    cur = byId[sv.cur] || null; stay = !!cur && active[0] === cur; refresh = true;
+    cur = byId[sv.cur] || null; stay = !!cur && active[0] === cur; refresh = true; steps = sv.steps || 0; due = { ...(sv.due || {}) }; gap = { ...(sv.gap || {}) };
   } else {
     // Lines you learned on another day start with a quick from-memory check; half-learned ones go one step back.
     for (const x of items) { const lv = prog.lv[x.id]; st[x.id] = lv >= 4 ? 3 : lv ? Math.max(x.together ? 1 : 0, lv - 1) : x.together ? 1 : 0; }
@@ -5060,12 +5066,18 @@ function talkLearn(id, t, R, items, prog, fresh) {
   }
   let shown = false, typed = "", xpT = R.xp_today;
   cleanupFns.push(micStop);
-  const saveSess = () => { prog.sess = { key, st, flip, active: active.map((x) => x.id), pending: pending.map((x) => x.id), learned: [...learned], shaky: [...shaky], final: final && final.map((x) => x.id), cur: cur?.id, at: Date.now() }; };
+  const saveSess = () => { prog.sess = { key, st, flip, active: active.map((x) => x.id), pending: pending.map((x) => x.id), learned: [...learned], shaky: [...shaky], final: final && final.map((x) => x.id), cur: cur?.id, steps, due, gap, at: Date.now() }; };
   const send = (ev) => api(`/talks/${id}/practice`, { method: "POST", body: { ev, progress: prog } }).then((r) => {
     if (!r) return; xpT = r.xp_today; if (r.delta > 0 && ME?.user) ME.user.xp += r.delta;
     const pill = app.querySelector("#tg-xp"); if (pill) pill.textContent = `⚡ ${xpT}/${r.cap} XP today`; return r;
   }).catch(() => null);
   const pick = () => {
+    // Like lessons: lines you already finished pop back up for a quick from-memory check while you learn the next ones
+    // (sooner if you struggled, later each time you nail it).
+    reviewing = null;
+    const rv = (active.length || pending.length) && steps - (lastRv || 0) >= 3 && whole.find((y) => learned.has(y.id) && due[y.id] != null && due[y.id] <= steps && y !== cur);
+    if (rv) lastRv = steps;
+    if (rv) { reviewing = rv; return rv; }
     // Bring in the next line when there's nothing to work on, or every line in play is past "Fill the gaps".
     const ready = (y) => !y.needs || y.needs.every((n) => learned.has(n));
     if (pending.length && ready(pending[0]) && (!active.length || (active.length < 3 && active.every((x) => st[x.id] >= 2)))) active.unshift(pending.shift());
@@ -5108,11 +5120,11 @@ function talkLearn(id, t, R, items, prog, fresh) {
     stay = false;
     if (!cur && !final) { if (whole.length < 2) return finish(); final = whole.slice(); }
     if (final && !final.length) return finish();
-    const x = final ? final[0] : cur, s = final ? 3 : st[x.id], ch = talkChunks(x.ans);
+    const x = final ? final[0] : cur, s = final || reviewing ? 3 : st[x.id], ch = talkChunks(x.ans);
     if (!final) cur = x;
     const stepsDone = items.reduce((a, y) => a + (learned.has(y.id) ? 4 : st[y.id]), 0), pct = final ? 90 + 10 * (1 - final.length / whole.length) : (stepsDone / (items.length * 4)) * 90;
     const newest = Math.max(-1, ...items.filter((y) => !pending.includes(y)).map((y) => groups.indexOf(y.grp)));
-    const back = !final && s >= 1 && groups.indexOf(x.grp) < newest;
+    const back = !final && !reviewing && s >= 1 && groups.indexOf(x.grp) < newest;
     const body = s === 0 ? `<div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div>`
       : s === 1 ? `<div class="tlines">${ch.map((c, i) => { const h = (i + (flip[x.id] || 0)) % 2; return `<div class="${h ? "gap" : ""}">${esc(h ? talkBlank(c) : c)}</div>`; }).join("")}</div>`
       : s === 2 ? `<div class="tlines letters">${ch.map((c) => `<div>${esc(talkLetters(c))}</div>`).join("")}</div>` : "";
@@ -5125,8 +5137,8 @@ function talkLearn(id, t, R, items, prog, fresh) {
     app.innerHTML = `<div class="stack opq talkgo">
       <div class="fctop"><a class="btn ghost small" href="#/talk/${id}" aria-label="Save and exit">✕</a><div class="bar grow"><i style="width:${pct}%"></i></div></div>
       ${strip(x)}
-      <div class="spread"><span class="lsteps">${final ? `<b>Final run · ${whole.length - final.length + 1}/${whole.length}</b>` : LEARN_STEPS.map((n, i) => `<i class="${i < s ? "done" : i === s ? "on" : ""}">${i + 1}</i>`).join("") + `<b>${LEARN_STEPS[s]}</b>`}</span><span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
-      ${back ? `<div class="trevisit">🔁 Back to <b>${esc(x.gname)}</b>. Do you still remember it?</div>` : !final && s === 0 ? `<div class="trevisit new">🆕 New: <b>${esc(x.gname)}</b></div>` : ""}
+      <div class="spread"><span class="lsteps">${final ? `<b>Final run · ${whole.length - final.length + 1}/${whole.length}</b>` : reviewing ? `<b>🔁 Quick check</b>` : LEARN_STEPS.map((n, i) => `<i class="${i < s ? "done" : i === s ? "on" : ""}">${i + 1}</i>`).join("") + `<b>${LEARN_STEPS[s]}</b>`}</span><span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
+      ${reviewing ? `<div class="trevisit">🔁 Quick check on <b>${esc(x.gname)}</b>, which you already learned. Say it from memory.</div>` : back ? `<div class="trevisit">🔁 Back to <b>${esc(x.gname)}</b>. Do you still remember it?</div>` : !final && s === 0 ? `<div class="trevisit new">🆕 New: <b>${esc(x.gname)}</b></div>` : ""}
       ${x.together && s <= 1 && !final ? `<div class="trevisit new">🧩 You learned it in ${x.together} pieces. Now put them together.</div>` : ""}
       <div class="card"><div class="twhere">${esc(x.where)}</div><p class="opqq">${esc(x.cue)}</p>${x.say ? `<div class="tsayit">${x.piece ? `<span class="tpiece">🧩 ${x.piece}</span> ` : `<span class="tpiece">🧩 Whole line</span> `}${esc(x.say)}</div>` : ""}${x.before ? `<div class="tbefore"><span class="lbl">Already learned (don't say this)</span>${esc(x.before)}</div>` : ""}${shown ? "" : body}</div>
       ${shown ? `${match !== null ? talkCompare(typed, x.ans) : `<div class="card"><div class="lbl">${x.piece ? `The ${esc(x.piece.toLowerCase())}` : "Exact words"}</div><div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div></div>`}
@@ -5135,22 +5147,28 @@ function talkLearn(id, t, R, items, prog, fresh) {
       : `<p class="muted small" style="margin:0">${tip}</p>
         ${s === 3 ? `<div class="tsay"><textarea id="tg-ans" rows="3" placeholder="Optional: type it, or tap 🎙️ on your keyboard and talk">${esc(typed)}</textarea>${micHTML()}</div>` : ""}
         <button class="btn primary block" id="tg-show">${s === 0 ? "I read it out loud ✓" : "Check it"}</button>
-        ${!final && s >= 1 ? `<button class="btn ghost small" id="tg-back">↩ Too hard? Go back to "${LEARN_STEPS[s - 1]}"</button>` : ""}`}
+        ${!final && !reviewing && s >= 1 ? `<button class="btn ghost small" id="tg-back">↩ Too hard? Go back to "${LEARN_STEPS[s - 1]}"</button>` : ""}`}
     </div>`;
     const ta = app.querySelector("#tg-ans"); if (ta) ta.oninput = () => (typed = ta.value);
     micBind((v) => (typed = v));
     app.querySelector("#tg-back")?.addEventListener("click", () => { micStop(); st[x.id] = s - 1; prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, s - 1) || prog.lv[x.id]; stay = true; typed = ""; saveSess(); send(null); draw(); scrollTo(0, 0); });
     app.querySelector("#tg-show")?.addEventListener("click", () => {
       micStop();
-      if (s === 0) { st[x.id] = 1; prog.lv[x.id] = Math.max(prog.lv[x.id] || 0, 1); active.push(active.shift()); saveSess(); send(null); draw(); return scrollTo(0, 0); }
+      if (s === 0) { st[x.id] = 1; prog.lv[x.id] = Math.max(prog.lv[x.id] || 0, 1); active.push(active.shift()); steps++; saveSess(); send(null); draw(); return scrollTo(0, 0); }
       shown = true; draw();
     });
     app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
       const r = b.dataset.r; prog.r[x.id] = r;
+      steps++;
       if (final) { final.shift(); if (r !== "nailed") { shaky.add(x.id); prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, 3); } }
-      else {
+      else if (reviewing) {
+        if (r === "nailed") { gap[x.id] = (gap[x.id] || 4) * 2; due[x.id] = steps + gap[x.id]; }
+        else if (r === "partly") due[x.id] = steps + 2;
+        else { learned.delete(x.id); delete due[x.id]; st[x.id] = 2; active.push(x); shaky.add(x.id); prog.lv[x.id] = 2; }
+        reviewing = null;
+      } else {
         if (r === "nailed") st[x.id]++; else if (r === "missed") { st[x.id] = Math.max(s === 3 ? 1 : 0, s - 1); shaky.add(x.id); } else flip[x.id] = (flip[x.id] || 0) + 1;
-        if (st[x.id] >= 4) { learned.add(x.id); active.splice(active.indexOf(x), 1); }
+        if (st[x.id] >= 4) { learned.add(x.id); active.splice(active.indexOf(x), 1); if (!x.piece) { gap[x.id] = 4; due[x.id] = steps + 4; } }
         else active.push(active.shift());
         prog.lv[x.id] = Math.max(st[x.id], learned.has(x.id) ? 4 : 0);
       }

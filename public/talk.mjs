@@ -8,7 +8,7 @@ export const TALK_KINDS = {
 };
 const s = (v, n = 600) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const arr = (v, n, f) => (Array.isArray(v) ? v : []).slice(0, n).map(f).filter(Boolean);
-const keys = (v) => [...new Set(arr(v, 12, (k) => s(k, 60)))];
+const keys = (v) => [...new Set(arr(v, 16, (k) => s(k, 60)))];
 export function cleanTalkData(d = {}) {
   return {
     intro: s(d.intro, 1500),
