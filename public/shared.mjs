@@ -75,6 +75,17 @@ export const LEVEL_NAMES = { mastered: "Mastered", good: "Good", getting: "Getti
 export const lastSeen = (p) => p?.last_seen || null;
 // Time to see this word again? The weaker it is, the sooner: 1 day for shaky words up to ~12 days for mastered ones.
 export function retestGap(m) { return m == null ? 0 : m < 4 ? 1 : m < 6 ? 2 : m < 7.5 ? 3 : m < 8.5 ? 5 : m < 9.5 ? 8 : 12; }
+// 🔥 Hard words: every word you've gotten wrong (ever, or the missed list now), with a level from its "Know it" score.
+// "vhard" < 3.5, "hard" < 6.5, "getting" < 8.5, "gotit" otherwise. A word still on the missed list is at least "hard".
+// Returns null for words you've never gotten wrong.
+export const HARD_LEVELS = { vhard: "Very hard", hard: "Hard", getting: "Getting there", gotit: "Got it" };
+export function hardLevel(p, inMissed, today) {
+  if (!inMissed && !((p?.wrong_count || 0) > 0)) return null;
+  const m = mastery(p, today);
+  let lv = m == null ? "hard" : m < 3.5 ? "vhard" : m < 6.5 ? "hard" : m < 8.5 ? "getting" : "gotit";
+  if (inMissed && (lv === "getting" || lv === "gotit")) lv = "hard";
+  return lv;
+}
 export function needsRetest(p, today) {
   if (!p?.learned_at) return false;
   const seen = p.last_seen || p.learned_at;
@@ -343,6 +354,7 @@ export function summarize(course, cards, progress, today) {
     missed: mergeMissed(course.missed, [], []).filter((id) => cards.some((k) => k.id === id)).length,
     more_total: course.more_total ?? null, more_have: course.more_have ?? null, more_every: course.more_every || null, more_share: course.more_share ?? null, notes_done: course.notes_done ? 1 : 0,
     important: cards.filter((k) => k.important).length,
+    hard: (() => { const ms = new Set(mergeMissed(course.missed, [], [])); return cards.filter((k) => { const lv = hardLevel(progress[k.id], ms.has(k.id), today); return lv && lv !== "gotit"; }).length; })(),
     archived: course.archived ? 1 : 0, paused: course.paused && !course.archived ? 1 : 0,
     total: cards.length, learned, due: course.archived ? 0 : due, retest: course.archived ? 0 : retest, strong, tricky, know, lessons: lessons.length, plan: p,
     next: course.archived ? null : (() => { const l = lessons.find((x) => !x.cards.every((c) => progress[c.id]?.learned_at)); return l ? { n: l.n, topic: l.topic, words: l.cards.length } : null; })(),

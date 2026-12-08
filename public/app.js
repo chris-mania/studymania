@@ -1,5 +1,5 @@
 /* Study Mania — app screens */
-import { openClean, cleanCard, cleanQuestion, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
+import { openClean, cleanCard, cleanQuestion, hardLevel, HARD_LEVELS, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
 import { THANKS, THANKS_GIFT, MSGS, msgText, msgNeedsPet, checkMessage, MSG_MAX, MSG_WORDS, DUEL, duelPoints } from "./social.mjs";
@@ -1948,7 +1948,7 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
           <a class="cramtile" href="#/cram/${c.id}/rapid"><i>⚡</i><b>Rapid fire</b><span>Every word, weakest first</span></a>
           <a class="cramtile" href="#/cards/${c.id}"><i>🃏</i><b>Flashcards</b><span>Flip, got it or still learning</span></a>
           <a class="cramtile" href="#/games/${c.id}"><i>🎮</i><b>Games</b><span>Falling Words · Match Rush · Sort It · T/F Blitz</span></a>
-          <a class="cramtile ${missed ? "hot" : "off"}" href="#/missed/${c.id}"><i>🎯</i><b>Missed words</b><span>${missed ? `${missed} to fix` : "None yet"}</span></a>
+          ${(() => { const hn = hardList(d).filter((x) => x.lv !== "gotit").length; return `<a class="cramtile ${hn ? "hot" : "off"}" href="#/hard/${c.id}?from=c"><i>🔥</i><b>Hard words</b><span>${hn ? `${hn} to work on` : "None yet"}</span></a>`; })()}
           <button class="cramtile ${due ? "" : "off"}" id="c-review"><i>🔁</i><b>Review</b><span>${due ? `${due} due` : "Nothing due"}</span></button>
           <button class="cramtile" id="c-exam"><i>📝</i><b>Practice exam</b><span>Like the real test</span></button>
           <a class="cramtile" href="#/add/${c.id}"><i>➕</i><b>Add more</b><span>New notes or slides</span></a>
@@ -2579,26 +2579,43 @@ const maskTerm = (text, k) => {
 };
 
 // ---------- Missed words: see the list first, read any card, remove any, then drill ----------
-route(/^\/missed\/([\w-]+)$/, async (id) => {
+// ---------- 🔥 Hard words: everything you've gotten wrong, hardest first, with levels (was Missed + Tricky) ----------
+const HARD_ICON = { vhard: "🔴", hard: "🟠", getting: "🟡", gotit: "🟢" };
+function hardList(d) {
+  const T = todayStr(), ms = new Set(missedList(d)), order = { vhard: 0, hard: 1, getting: 2, gotit: 3 };
+  return d.cards.map((k) => { const pr = d.progress[k.id], lv = hardLevel(pr, ms.has(k.id), T); return lv ? { k, lv, m: mastery(pr, T), wrong: pr?.wrong_count || 0, missed: ms.has(k.id) } : null; })
+    .filter(Boolean).sort((a, b) => order[a.lv] - order[b.lv] || (a.m ?? -1) - (b.m ?? -1) || b.wrong - a.wrong);
+}
+route(/^\/missed\/([\w-]+)$/, (id) => { history.replaceState(null, "", "#/hard/" + id); render(); });
+route(/^\/hard\/([\w-]+)$/, async (id) => {
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   setCurClass(id);
+  let filt = store.get("sm-hard-filt", "all");
   const draw = () => {
-    const words = missedList(d).map((cid) => d.cards.find((k) => k.id === cid)).filter(Boolean);
+    const all = hardList(d), cnt = (lv) => all.filter((x) => x.lv === lv).length;
+    if (filt !== "all" && !cnt(filt)) filt = "all";
+    const list = filt === "all" ? all.filter((x) => x.lv !== "gotit") : all.filter((x) => x.lv === filt);
+    const chip = (lv, label) => `<button type="button" class="ochip ${filt === lv ? "on" : ""}" data-f="${lv}">${label}</button>`;
     app.innerHTML = `${topbar(location.hash.includes("from=c") ? "/c/" + id : "/study/" + id)}<div class="stack">
-      <div>${classTag(d.course)}<h1 style="margin-top:4px">Missed words</h1>
-        <p class="muted">${words.length ? `${plural(words.length, "word")} you got wrong. Tap one to read its card. Remove any you actually know.` : "Nothing here. Words you get wrong show up here."}</p></div>
-      ${words.length ? `<a class="btn primary block" href="#/cram/${id}/missed">🎯 Drill ${words.length === 1 ? "it" : `all ${words.length}`}</a>` : ""}
-      <div class="stack" style="gap:8px">${words.map((k) => `<div class="gmiss pick">
-        <button type="button" class="gword" data-card="${k.id}"><b>${esc(k.term)}</b><span>${esc(k.simple)}</span></button>
-        <button type="button" class="mrm" data-rm="${k.id}" aria-label="Remove ${esc(k.term)} from missed words">Remove</button></div>`).join("")}</div>
-      ${words.length ? "" : `<a class="btn block" href="#/study/${id}">Back to Study &amp; Games</a>`}
+      <div>${classTag(d.course)}<div class="kicker" style="color:var(--bad)">🔥 Hard words</div><h1 style="margin-top:4px">Your hardest words</h1>
+        <p class="muted small" style="margin:2px 0 0">${all.length ? "Every word you've gotten wrong, hardest first. Levels update as you practice." : "Nothing here yet. Words you get wrong show up here with how hard they are for you."}</p></div>
+      ${all.length ? `<div class="ochips hardchips">${chip("all", `All <b>${all.length - cnt("gotit")}</b>`)}${["vhard", "hard", "getting", "gotit"].filter(cnt).map((lv) => chip(lv, `${HARD_ICON[lv]} ${HARD_LEVELS[lv]} <b>${cnt(lv)}</b>`)).join("")}</div>
+        ${list.length ? `<button class="btn primary block" id="h-drill">🎯 Drill ${list.length === 1 ? "this word" : `these ${Math.min(30, list.length)}`}${list.length > 30 ? " hardest" : ""}</button>` : ""}
+        <div class="stack" style="gap:8px">${list.map((x) => `<div class="gmiss pick hardrow">
+          <button type="button" class="gword" data-card="${x.k.id}"><span class="hlv ${x.lv}">${HARD_ICON[x.lv]} ${HARD_LEVELS[x.lv]}${x.k.important ? " · ⭐" : ""}</span><b>${esc(x.k.term)}</b><span>${esc(x.k.simple)}</span>
+            <span class="hmeta">${x.wrong ? `Wrong ${x.wrong}×` : "Missed on a test"}${x.m != null ? ` · Know it ${x.m}/10` : ""}</span></button>
+          ${x.missed ? `<button type="button" class="mrm" data-rm="${x.k.id}" aria-label="I know ${esc(x.k.term)} now">I know it</button>` : ""}</div>`).join("")}</div>`
+      : `<a class="btn block" href="#/study/${id}">Back to Study &amp; Games</a>`}
     </div>`;
+    app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { filt = b.dataset.f; store.set("sm-hard-filt", filt); draw(); }));
     app.querySelectorAll("[data-card]").forEach((b) => (b.onclick = () => cardSheet(d.cards.find((k) => k.id === b.dataset.card), d)));
+    const dr = app.querySelector("#h-drill");
+    if (dr) dr.onclick = () => { store.set("sm-hard-pick-" + id, list.slice(0, 30).map((x) => x.k.id)); go(`/cram/${id}/hard`); };
     app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
       const cid = b.dataset.rm, k = d.cards.find((x) => x.id === cid);
       await saveMissed(d, [], [cid]); draw();
-      toast(`Removed ${k ? k.term : "word"}.`);
+      toast(`${k ? k.term : "Word"}: off your missed list. It stays here until you know it well.`);
     }));
   };
   draw();
@@ -2634,10 +2651,10 @@ route(/^\/study\/([\w-]+)$/, (id) => {
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
     ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
     ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
-    ${c.missed ? opt(`/missed/${id}`, "o-miss", "🎯", "Missed words", "See and drill the words you missed", c.missed) : ""}
+    ${c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : ""}
     ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
     ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
-    ${c.tricky ? opt(`/cram/${id}/tricky`, "o-tricky", "🧠", "Tricky words", "Every word you've ever missed", c.tricky) : ""}
+
     ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
     </div>
   </div>`;
@@ -3591,7 +3608,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   draw();
 });
 // ---------- cram: rapid fire, speed round, missed words (one subject at a time) ----------
-route(/^\/cram\/([\w-]+)\/(rapid|speed|missed|tricky|new)$/, async (id, mode) => {
+route(/^\/cram\/([\w-]+)\/(rapid|speed|missed|tricky|new|hard)$/, async (id, mode) => {
   setCurClass(id);
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
@@ -3599,21 +3616,23 @@ route(/^\/cram\/([\w-]+)\/(rapid|speed|missed|tricky|new)$/, async (id, mode) =>
   // Weakest first: missed words, then learned words by how well you know them, then ones not learned yet.
   // Weakest first: missed words, then tricky ones (missed before, even once), then by how well you know them.
   const weight = (k) => (missed0.includes(k.id) ? -2 : isLearned(d, k) ? need(d, k) / 2 : 9);
-  let pool = mode === "missed" ? shuffle(d.cards.filter((k) => missed0.includes(k.id)))
+  const hardPick = mode === "hard" ? (() => { const want = store.get("sm-hard-pick-" + id, []); const got = want.map((x) => d.cards.find((k) => k.id === x)).filter(Boolean); return got.length ? got : hardList(d).filter((x) => x.lv !== "gotit").slice(0, 30).map((x) => x.k); })() : null;
+  let pool = mode === "hard" ? hardPick
+    : mode === "missed" ? shuffle(d.cards.filter((k) => missed0.includes(k.id)))
     : mode === "tricky" ? shuffle(d.cards.filter((k) => isTricky(d.progress[k.id])))
     // New words: ones you haven't learned yet, newest notes first.
     : mode === "new" ? d.cards.filter((k) => !isLearned(d, k)).sort((a, b) => (b.added_day || "").localeCompare(a.added_day || ""))
     : mode === "rapid" ? (() => { const r = mixPick(d, Math.min(25, d.cards.length)); markShown(d, r); return r; })()
     : shuffle([...d.cards]).sort((a, b) => weight(a) - weight(b));
-  if (!pool.length) { toast(mode === "missed" ? "No missed words in this subject. Nice." : mode === "tricky" ? "No tricky words yet. Nice." : mode === "new" ? "No new words left. You've learned them all." : "This subject has no words yet."); return go(`/c/${id}`); }
-  const ROUND = mode === "rapid" ? Math.min(25, pool.length) : mode === "missed" || mode === "tricky" || mode === "new" ? Math.min(30, pool.length) : Infinity;
-  const SECS = 60, title = { rapid: "⚡ Rapid fire", speed: "⏱ Speed round", missed: "🎯 Missed words", tricky: "🧠 Tricky words", new: "🆕 New words" }[mode];
+  if (!pool.length) { toast(mode === "missed" || mode === "hard" ? "No hard words in this subject. Nice." : mode === "tricky" ? "No tricky words yet. Nice." : mode === "new" ? "No new words left. You've learned them all." : "This subject has no words yet."); return go(`/c/${id}`); }
+  const ROUND = mode === "rapid" ? Math.min(25, pool.length) : mode === "missed" || mode === "tricky" || mode === "new" || mode === "hard" ? Math.min(30, pool.length) : Infinity;
+  const SECS = 60, title = { rapid: "⚡ Rapid fire", speed: "⏱ Speed round", missed: "🎯 Missed words", tricky: "🧠 Tricky words", new: "🆕 New words", hard: "🔥 Hard words" }[mode];
   const S = { i: 0, right: 0, asked: 0, combo: 0, best: 0, xp: 0, wrong: new Set(), fixed: new Set(), again: new Set(), over: false, t0: 0, saved: false, tries: {}, lastOk: {} };
   // Missed / New / Tricky words go in stages, like lessons:
   //   1) (read the card) a hard question  2) a few words later, a second hard question the other way
   //   3) at the very end, a quick true or false. Miss any of them: the card comes back and that word starts over.
   // Rapid fire and Speed round stay mixed and fast.
-  const staged = mode === "missed" || mode === "new" || mode === "tricky", cardFirst = mode === "missed" || mode === "new";
+  const staged = mode === "missed" || mode === "new" || mode === "tricky" || mode === "hard", cardFirst = mode === "missed" || mode === "new" || mode === "hard";
   let queue = pool.slice(0, ROUND === Infinity ? pool.length : ROUND).map((k) => ({ k, st: staged ? 1 : 0 })), timer = null;
   const ask = (it) => {
     const k = it.k;
