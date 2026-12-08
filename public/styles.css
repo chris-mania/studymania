@@ -1683,3 +1683,9 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .tc-hr{border-top:1px solid var(--line);margin:8px 0 4px}
 .tc-pts{margin:2px 0 0;padding-left:20px;line-height:1.5}.tc-pts li{margin:3px 0}
 .tc-box{background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:8px;line-height:1.45}
+.tsayit{margin-top:8px;font-size:14.5px;font-weight:600;line-height:1.45;background:var(--accent-soft);border-radius:10px;padding:8px 10px}
+.tsayit .tpiece{margin:0 4px 0 0}
+.tdiff{font-size:16px;line-height:1.55;margin:2px 0 0}
+.tdiff u{text-decoration-color:var(--bad);text-decoration-thickness:2px;text-underline-offset:3px;color:var(--bad-deep)}
+.tcmp .small{margin:2px 0 0;font-size:15px}
+.tbefore{margin-top:10px;padding:8px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:15px;line-height:1.45}.tbefore .lbl{display:block;font:700 11px var(--body);letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px}

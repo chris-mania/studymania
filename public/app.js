@@ -4811,6 +4811,21 @@ function numWords(text) {
   return out;
 }
 const talkHit = (said, key) => { const ws = numWords(said), need = numWords(key).filter((w) => !STOP.has(w)); return need.length > 0 && need.filter((n) => ws.some((w) => _near(w, n))).length >= Math.ceil(need.length * 0.75); };
+// Which words of the real line did you say? (in order, forgiving with typos and numbers)
+function talkDiff(said, text) {
+  const ws = numWords(said); let i = 0;
+  return String(text).split(/\s+/).filter(Boolean).map((tok) => {
+    const need = numWords(tok); if (!need.length) return { tok, hit: true };
+    const hit = need.every((w) => { const j = ws.slice(i, i + 8).findIndex((x) => _near(x, w)); if (j < 0) return false; i += j + 1; return true; });
+    return { tok, hit };
+  });
+}
+const talkCompare = (said, text) => {
+  const d = talkDiff(said, text), pct = Math.round((d.filter((x) => x.hit).length / Math.max(1, d.length)) * 100);
+  return `<div class="otip ${pct >= 85 ? "ok" : ""}">${pct >= 85 ? "✨" : "📝"} You got about <b>${pct}%</b> of the words.${pct < 100 ? " The <u>underlined</u> words are ones we didn't catch. The mic can miss words, so trust yourself when you rate it." : ""}</div>
+    <div class="card tcmp"><div class="lbl">What you said</div><p class="small">${esc(said)}</p>
+      <div class="lbl" style="margin-top:10px">The real line</div><p class="tdiff">${d.map((x) => x.hit ? esc(x.tok) : `<u>${esc(x.tok)}</u>`).join(" ")}</p></div>`;
+};
 const talkMatch = (said, text) => { const ws = numWords(said), need = numWords(text); if (!need.length) return 0; let i = 0, hit = 0; for (const n of need) { const j = ws.indexOf(ws.slice(i).find((w) => _near(w, n))); if (j >= i) { hit++; i = j + 1; } } return hit / need.length; };
 const hintOf = (text, lv) => String(text).split(/\s+/).map((w, i) => (lv >= 2 && i < 4) ? w : w.replace(/^([^a-z0-9]*[a-z0-9])[a-z0-9'’]*/i, "$1_")).join(" ");
 // Mic: one phrase at a time (keeps going until you tap Stop or 60s), never redraws the page, always lets go.
@@ -5025,8 +5040,10 @@ function talkLearn(id, t, R, items, prog, fresh) {
   for (const x of base) {
     const ps = x.exact ? talkSplit(x.ans) : [x.ans];
     if (ps.length < 2) { items.push(x); continue; }
-    ps.forEach((p, i) => items.push({ ...x, id: `${x.id}~${i + 1}`, ans: p, piece: `Piece ${i + 1} of ${ps.length}` }));
-    items.push({ ...x, together: ps.length, needs: ps.map((_, i) => `${x.id}~${i + 1}`) });
+    const half = (i) => ps.length === 2 ? (i ? "2nd half" : "1st half") : `part ${i + 1} of ${ps.length}`;
+    ps.forEach((p, i) => items.push({ ...x, id: `${x.id}~${i + 1}`, ans: p, before: ps.slice(0, i).join(" "), piece: half(i).replace(/^./, (c) => c.toUpperCase()),
+      say: `Say ONLY the ${half(i)} of this line.${i ? " The part before it is shown so you know where you are." : ` Stop after "…${p.split(/\s+/).slice(-4).join(" ")}"`}` }));
+    items.push({ ...x, together: ps.length, needs: ps.map((_, i) => `${x.id}~${i + 1}`), say: `Say the WHOLE line, all ${ps.length} parts together.` });
   }
   const whole = items.filter((x) => !x.piece);
   const here = location.hash, byId = Object.fromEntries(items.map((x) => [x.id, x])), groups = [...new Set(items.map((x) => x.grp))];
@@ -5111,9 +5128,8 @@ function talkLearn(id, t, R, items, prog, fresh) {
       <div class="spread"><span class="lsteps">${final ? `<b>Final run · ${whole.length - final.length + 1}/${whole.length}</b>` : LEARN_STEPS.map((n, i) => `<i class="${i < s ? "done" : i === s ? "on" : ""}">${i + 1}</i>`).join("") + `<b>${LEARN_STEPS[s]}</b>`}</span><span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
       ${back ? `<div class="trevisit">🔁 Back to <b>${esc(x.gname)}</b>. Do you still remember it?</div>` : !final && s === 0 ? `<div class="trevisit new">🆕 New: <b>${esc(x.gname)}</b></div>` : ""}
       ${x.together && s <= 1 && !final ? `<div class="trevisit new">🧩 You learned it in ${x.together} pieces. Now put them together.</div>` : ""}
-      <div class="card"><div class="twhere">${esc(x.where)}</div><p class="opqq">${esc(x.cue)}</p>${x.piece ? `<span class="tpiece">${x.piece}</span>` : ""}${shown ? "" : body}</div>
-      ${shown ? `${match !== null ? `<div class="otip ${match >= 85 ? "ok" : ""}">${match >= 85 ? "✨" : "📝"} About <b>${match}%</b> of the words matched.${match < 85 ? " The mic might've missed some, so trust yourself when you rate it." : ""}</div>` : ""}
-        <div class="card"><div class="lbl">Exact words</div><div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div></div>
+      <div class="card"><div class="twhere">${esc(x.where)}</div><p class="opqq">${esc(x.cue)}</p>${x.say ? `<div class="tsayit">${x.piece ? `<span class="tpiece">🧩 ${x.piece}</span> ` : `<span class="tpiece">🧩 Whole line</span> `}${esc(x.say)}</div>` : ""}${x.before ? `<div class="tbefore"><span class="lbl">Already learned (don't say this)</span>${esc(x.before)}</div>` : ""}${shown ? "" : body}</div>
+      ${shown ? `${match !== null ? talkCompare(typed, x.ans) : `<div class="card"><div class="lbl">${x.piece ? `The ${esc(x.piece.toLowerCase())}` : "Exact words"}</div><div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div></div>`}
         <p class="muted small" style="text-align:center">How did you do?</p>
         <div class="orate"><button class="btn" data-r="missed">❌ Missed it</button><button class="btn" data-r="partly">🟡 Partly</button><button class="btn" data-r="nailed">✅ Nailed it</button></div>`
       : `<p class="muted small" style="margin:0">${tip}</p>
@@ -5228,12 +5244,12 @@ route(/^\/talk\/([\w-]+)\/go(\/new)?$/, async (id, fresh) => {
       <div class="card"><div class="twhere">${esc(x.where)}</div><p class="opqq">${esc(x.cue)}</p>
         ${!shown && hint && x.exact ? `<p class="thint">${esc(hintOf(x.ans, hint))}</p>` : ""}</div>
       ${shown ? `
-        ${match !== null ? `<div class="otip ${match >= 85 ? "ok" : ""}">${match >= 85 ? "✨" : "📝"} About <b>${match}%</b> of the words matched.${match < 85 ? " Mic might've missed some, so trust yourself when you rate it." : ""}</div>` : ""}
-        <div class="card"><div class="lbl">${x.part === "qa" ? "Your answer" : x.exact ? "Exact words" : "Your points"}</div>
+        ${match !== null ? talkCompare(typed, x.ans) : typed.trim() ? `<div class="card"><div class="lbl">What you said</div><p class="small">${esc(typed)}</p></div>` : ""}
+        ${match !== null ? "" : `<div class="card"><div class="lbl">${x.part === "qa" ? "Your answer" : x.exact ? "Exact words" : "Your points"}</div>
           ${Array.isArray(x.ans) ? `<ul class="opts">${x.ans.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p>${esc(ansText)}</p>`}
           ${x.why ? `<div class="lbl" style="margin-top:8px">Why</div><p class="small">${esc(x.why)}</p>` : ""}
           ${keys.length && !x.exact ? `<div class="lbl" style="margin-top:8px">Must say</div><div class="tkeys">${keys.map((k2, i) => `<button class="tkey ${hits?.[i] ? "hit" : ""}" data-key="${i}">${hits?.[i] ? "✓ " : ""}${esc(k2)}</button>`).join("")}</div>
-            ${hits && hits.some((h) => !h) ? `<p class="muted small" style="margin:6px 0 0">Mic might've missed it. Tap one if you said it.</p>` : ""}` : ""}</div>
+            ${hits && hits.some((h) => !h) ? `<p class="muted small" style="margin:6px 0 0">Mic might've missed it. Tap one if you said it.</p>` : ""}` : ""}</div>`}
         ${x.follow ? `<div class="otip">🙋 They might follow up with: <b>${esc(x.follow)}</b></div>` : ""}
         <p class="muted small" style="text-align:center">How did you do?</p>
         <div class="orate"><button class="btn" data-r="missed">❌ Missed it</button><button class="btn" data-r="partly">🟡 Partly</button><button class="btn" data-r="nailed">✅ Nailed it</button></div>`
