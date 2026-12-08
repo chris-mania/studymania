@@ -25,7 +25,7 @@ const COLORS = 8;
 const colorVar = (i) => `var(--c${(i || 0) % COLORS})`;
 // Which class you're studying, shown at the top of every lesson, review, cram round and exam.
 const classTag = (c) => `<div class="classtag" style="--sc:${colorVar(c.color)}"><span class="dot"></span>${esc(c.name)}</div>`;
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 // Daily goal = the lessons your subjects' plans add up to today (e.g. 2 for one class + 1 for another = 3).
@@ -1734,6 +1734,7 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       <button class="btn ghost" id="a-sample">Or try a sample subject first</button>`;
     if (S.step === 2) body = `
       ${cram ? classTag(existing) : ""}
+      ${!existing && !GUEST ? `<button type="button" class="libcta" id="a-lib"><span>📚 <b>Someone may have shared this class already</b><small>Search shared sets by school or professor. Copy one in a tap: no AI, no prompt.</small></span><span class="opgo">›</span></button>` : ""}
       <div class="addhead">
         <h1>${cram ? "Add last-minute notes" : existing ? `Add notes to ${esc(existing.name)}` : "3 easy steps, then you're set"}</h1>
         ${cram ? "" : `<div class="addchips"><span>5 min total</span><span>${existing ? "Adds to this class" : "Once per class"}</span><span class="good">Saved forever</span></div>`}
@@ -1764,9 +1765,9 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       <h1>Paste the AI's reply</h1>
       <label class="field">Reply<textarea id="a-paste" placeholder="Paste everything the AI sent back, including the { } brackets. Got several parts? Paste them all here."></textarea></label>
       <p class="err" id="a-err" hidden></p>
-      ${S.parsed ? `<div class="card stack"><div class="spread"><h3>${plural(S.parsed.cards.length, "card")} · ${plural(S.parsed.questions.length, "exam question")}</h3><span class="pill ok">Looks good</span></div>
+      ${S.parsed ? `<div class="card stack">${S.shared ? `<p class="small" style="margin:0">📚 From <b>“${esc(S.shared.title)}”</b> by @${esc(S.shared.by)}${S.shared.open.length ? ` · ✍️ ${plural(S.shared.open.length, "open-ended question")}` : ""}</p>` : ""}<div class="spread"><h3>${plural(S.parsed.cards.length, "card")} · ${plural(S.parsed.questions.length, "exam question")}</h3><span class="pill ok">Looks good</span></div>
         <p class="muted small">${[...new Set(S.parsed.cards.map((c) => c.topic || "General"))].map(esc).join(" · ")}</p>
-        ${(() => { const C = coverageCheck(S.parsed); return `
+        ${S.parsed.fromShared ? "" : (() => { const C = coverageCheck(S.parsed); return `
           ${C.ok.map((t) => `<p class="small" style="color:var(--good);font-weight:700">✅ ${esc(t)}</p>`).join("")}
           ${C.warns.map((w, i) => `<div class="notice warn small">⚠️ ${w.text}${w.copy ? `<div class="copyline"><span id="cv-${i}">${esc(w.copy)}</span><button type="button" class="btn sm" data-copy="cv-${i}">Copy</button></div>Paste the AI's answer at the end of the box above, then tap <b style="display:inline">Check reply</b> again.` : ""}</div>`).join("")}
           <details class="small"><summary style="cursor:pointer;font-weight:700">Want to be sure nothing was skipped?</summary>
@@ -1808,6 +1809,7 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       };
       app.querySelectorAll("[data-test]").forEach((b) => (b.onclick = () => { S.test = b.dataset.test; store.set(testKey, S.test); draw(); }));
       $("a-next").onclick = () => { S.step = 3; draw(); };
+      if ($("a-lib")) $("a-lib").onclick = () => librarySheet(S.name, (r) => { S.parsed = setParsed(r.data); S.shared = { id: r.set.id, open: r.data.open || [], by: r.set.owner, title: r.set.title }; S.skip = new Set(); S.step = 3; draw(); });
       if ($("a-back")) $("a-back").onclick = () => { S.step = 1; draw(); };
     }
     if (S.step === 3) {
@@ -1841,7 +1843,11 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
             }
             toast(r.skipped ? `Added ${plural(r.added, "new word")}. ${r.skipped} ${r.skipped === 1 ? "was" : "were"} already here, so we skipped ${r.skipped === 1 ? "it" : "them"}.` : `Added ${plural(r.added, "new word")}.`, 4500);
           }
-          else { const r = await api("/courses", { method: "POST", body: { name: S.name || S.parsed.subject || "My subject", color: S.color, ...planToFields(S.plan), cards: picked, questions: S.parsed.questions } }); id = r.id; }
+          else { const r = await api("/courses", { method: "POST", body: { name: S.name || S.parsed.subject || "My subject", color: S.color, ...planToFields(S.plan), cards: picked, questions: S.parsed.questions } }); id = r.id;
+            if (S.shared) { // copied from a shared set: its open-ended questions too, and remember the version (for updates)
+              if (S.shared.open.length) await api(`/fc/${id}/open`, { method: "POST", body: { open: S.shared.open } }).catch(() => {});
+              await api(`/shared/${S.shared.id}/link`, { method: "POST", body: { course_id: id } }).catch(() => {});
+            } }
           await loadMe();
           if (cram) { delete courseCache[id]; return go(`/cram/${id}/new`); }
           go(`/c/${id}`);
@@ -1924,7 +1930,8 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     const missed = missedList(d).length;
     app.innerHTML = `${topbar("/")}${guestBanner()}
     <div class="stack" style="--sc:${colorVar(c.color)}">
-      <div class="stack" style="gap:8px"><h1>${esc(c.name)}</h1>${examText(c) ? `<div><span class="pill">${examText(c)}</span></div>` : ""}</div>
+      <div class="stack" style="gap:8px"><h1>${esc(c.name)}</h1><div class="pillrow">${examText(c) ? `<span class="pill">${examText(c)}</span>` : ""}${GUEST ? "" : `<a class="pill sharepill ${d.shared ? "on" : ""}" href="#/share/${c.id}">${d.shared ? `🌐 Shared${d.shared.copies ? ` · ${plural(d.shared.copies, "copy", "copies")}` : ""}` : "🔒 Private · Share"}</a>`}</div></div>
+      ${(() => { const sm = ME.courses.find((x) => x.id === c.id); return sm?.shared_update ? `<div class="notice">📚 <b style="display:inline">@${esc(sm.shared_update.by)} updated the shared set this class came from.</b> Get the new stuff (new words, ⭐ important words, questions). Your progress stays. <button class="btn sm primary" id="c-shupd" style="margin-top:8px">Get updates</button></div>` : ""; })()}
       ${p.more ? `<div class="card stack morecard ${p.more.overdue ? "due" : ""}">
         <div><div class="kicker">${p.more.overdue ? "📥 Got your new notes or slides yet?" : "⏳ More notes or slides coming"}</div>
           <p style="margin-top:4px">${p.more.total ? `You have <b>${p.more.have} of ${p.more.total}</b> lectures or chapters.` : "You have some of your notes so far."} ${p.more.overdue ? "They were expected around " + niceDate(p.more.next) + "." : "Next ones expected around <b>" + niceDate(p.more.next) + "</b>."}</p>
@@ -1985,6 +1992,11 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     if ($("c-next")) $("c-next").onclick = () => go(`/s/${id}/lesson/${nextL.n}`);
     const setFinished = async (on) => { try { await api(`/courses/${id}/finish`, { method: "POST", body: { on } }); await loadMe(); } catch (e) { return toast(e.message); } toast(on ? "Class finished. Its words stay for cram and practice. ✓" : "Lessons are back on."); go(on ? "/" : `/c/${id}`); };
     if ($("c-finish")) $("c-finish").onclick = () => setFinished(true);
+    if ($("c-shupd")) $("c-shupd").onclick = async () => {
+      const b = $("c-shupd"); b.disabled = true; b.textContent = "Updating…";
+      try { const r = await getSharedUpdate(ME.courses.find((x) => x.id === id)); toast(r.added || r.questions ? `Updated: ${[r.added && plural(r.added, "new word"), r.questions && plural(r.questions, "new question")].filter(Boolean).join(", ")}.` : "Updated. ⭐ marks are up to date."); } catch (e) { b.disabled = false; b.textContent = "Get updates"; return toast(e.message); }
+      render();
+    };
     if ($("c-pause")) $("c-pause").onclick = async () => {
       const on = $("c-pause").dataset.on === "1";
       if (on && !(await confirmSheet(`Pause ${c.name}?`, `No daily lessons or tricky-word lessons from this class until you resume. Flashcards, games, review and practice exams still work. Pausing doesn't save your streak: you still need to study something each day.`, "⏸️ Pause daily lessons"))) return;
@@ -3199,6 +3211,114 @@ route(/^\/important\/([\w-]+)(\/add)?$/, async (id, adding) => {
   };
   draw();
 });
+// ---------- 📚 Shared study sets (signed-in only) ----------
+const setLine = (s) => [s.school, s.teacher ? `Prof. ${s.teacher}` : "", s.exam].filter(Boolean).map(esc).join(" · ");
+const setBadges = (s) => `${plural(s.words, "word")}${s.questions ? ` · ${plural(s.questions, "question")}` : ""}${s.has_imp ? " · ⭐ important" : ""}${s.has_open ? " · ✍️ open-ended" : ""}`;
+// Turn a shared set's data into what "Create subject" expects (same shape as a pasted AI reply).
+const setParsed = (data) => {
+  const cards = (data.cards || []).map((c) => cleanCard(c)).filter(Boolean), questions = (data.questions || []).map((q) => cleanQuestion(q)).filter(Boolean).map((q) => ({ ...q, question: q.q }));
+  return { subject: "", cards, questions, cut: false, broken: false, badTerms: [], repeats: [], lastN: cards.length, lastTerm: cards[cards.length - 1]?.term || "",
+    meta: { cardsTotal: cards.length, sections: [], unreadable: [], partsTotal: 1, part: 1 }, fromShared: true };
+};
+// Search + preview in a sheet. onPick({ set, data }) when they choose one.
+function librarySheet(q0, onPick) {
+  let q = q0 || "", res = null, view = null, t = 0;
+  const el = sheet(`<div class="scroll libsheet" id="lib"></div>`, { wide: true });
+  const box = el.querySelector("#lib");
+  const search = async () => { try { res = (await api(`/shared/search?q=${encodeURIComponent(q)}`)).sets; } catch (e) { res = []; toast(e.message); } draw(); };
+  const draw = () => {
+    if (view) {
+      const s = view.set;
+      box.innerHTML = `<button class="linkbtn" id="lb-back">‹ Back to results</button>
+        <h2 style="margin:8px 0 2px">${esc(s.title)}</h2><p class="muted small" style="margin:0">${setLine(s)}</p>
+        <p class="small" style="margin:6px 0 0">${setBadges(s)} · by <b>@${esc(s.owner)}</b>${s.copies ? ` · ${plural(s.copies, "copy", "copies")}` : ""}</p>
+        <p class="muted small" style="margin:8px 0 4px">Topics: ${view.topics.map(esc).join(" · ")}</p>
+        <div class="libsample">${view.sample.map((w) => `<div><b>${w.important ? "⭐ " : ""}${esc(w.term)}</b><span>${esc(w.simple || "")}</span></div>`).join("")}</div>
+        ${s.mine ? `<p class="muted small">This is your own set.</p>` : `<button class="btn primary block" id="lb-use">Use this set</button>`}
+        <p class="muted small" style="margin:8px 0 0">Copying gives you your own class: your progress stays yours.${s.mine ? "" : ` <button class="linkbtn" id="lb-report">Report</button>`}</p>`;
+      box.querySelector("#lb-back").onclick = () => { view = null; draw(); };
+      const use = box.querySelector("#lb-use");
+      if (use) use.onclick = async () => { use.disabled = true; use.textContent = "Loading…"; try { const r = await api(`/shared/${s.id}/data`); el.remove(); onPick(r); } catch (e) { use.disabled = false; use.textContent = "Use this set"; toast(e.message); } };
+      const rep = box.querySelector("#lb-report");
+      if (rep) rep.onclick = async () => {
+        if (!(await confirmSheet("Report this set?", "For spam, mean or inappropriate stuff, or someone else's work shared without permission. Sets with several reports are hidden.", "Report"))) return;
+        try { await api(`/shared/${s.id}/report`, { method: "POST", body: { reason: "user report" } }); toast("Thanks. We'll take a look."); } catch (e) { toast(e.message); }
+      };
+      return;
+    }
+    box.innerHTML = `<h2 style="margin:0 0 2px">📚 Shared study sets</h2><p class="muted small" style="margin:0 0 10px">Sets other students shared. Search your school, your professor's last name, or the class.</p>
+      <input id="lb-q" type="search" placeholder="e.g. Rutgers Smith supply chain" value="${esc(q)}" autocomplete="off">
+      <div class="liblist">${res == null ? `<p class="muted small">Searching…</p>` : res.length ? res.map((s, i) => `<button class="libitem" data-i="${i}"><b>${esc(s.title)}</b><span class="muted small">${setLine(s) || "&nbsp;"}</span><span class="small">${setBadges(s)} · @${esc(s.owner)}${s.copies ? ` · ${plural(s.copies, "copy", "copies")}` : ""}</span></button>`).join("")
+        : `<p class="muted small">No shared sets match that yet. Try just your school, or just the professor's last name.</p>`}</div>`;
+    const qi = box.querySelector("#lb-q");
+    qi.oninput = () => { q = qi.value; clearTimeout(t); t = setTimeout(search, 350); };
+    box.querySelectorAll("[data-i]").forEach((b) => (b.onclick = async () => { try { view = await api(`/shared/${res[+b.dataset.i].id}`); draw(); } catch (e) { toast(e.message); } }));
+  };
+  draw(); search();
+}
+// Owner: share / update / make private. Default is private.
+route(/^\/share\/([\w-]+)$/, async (id) => {
+  setCurClass(id);
+  if (GUEST) { toast("Shared study sets need a free account. Make one in Settings."); return go(`/c/${id}`); }
+  let raw, cur;
+  try { [raw, cur] = await Promise.all([loadCourse(id), api(`/courses/${id}/share`).then((r) => r.set)]); } catch (e) { toast(e.message); return go(`/c/${id}`); }
+  let openN = 0; try { openN = ((await api(`/fc/${id}`)).open || []).length; } catch {}
+  const impN = raw.cards.filter((k) => k.important).length + raw.questions.filter((q) => q.important).length;
+  const F = { title: cur?.title || raw.course.name, school: cur?.school || store.get("sm-my-school", ""), teacher: cur?.teacher || "", exam: cur?.exam || "",
+    include_imp: cur ? !!cur.include_imp : true, include_open: cur ? !!cur.include_open : true };
+  const draw = () => {
+    app.innerHTML = `${topbar(`/c/${id}`)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--accent-text)">📚 Share</div><h1 style="margin-top:4px">${cur ? "Your shared set" : "Share this class"}</h1>
+      <p class="muted small" style="margin:2px 0 0">${cur ? `🌐 Public · ${plural(cur.copies, "copy", "copies")} so far · version ${cur.version}` : "🔒 Private right now. Sharing lets other students find and copy your words. Only your username shows, never your progress."}</p></div>
+      <div class="card stack shareform">
+        <label class="field">Title<input id="sh-title" maxlength="60" value="${esc(F.title)}" placeholder="e.g. Supply Chain Exam 2"></label>
+        <label class="field">School<input id="sh-school" maxlength="60" value="${esc(F.school)}" placeholder="e.g. Rutgers University"></label>
+        <div class="row"><label class="field grow">Professor's last name<input id="sh-teacher" maxlength="40" value="${esc(F.teacher)}" placeholder="e.g. Smith"></label>
+          <label class="field grow">Exam (optional)<input id="sh-exam" maxlength="40" value="${esc(F.exam)}" placeholder="e.g. Exam 2"></label></div>
+        ${impN ? `<label class="checkrow"><input type="checkbox" id="sh-imp" ${F.include_imp ? "checked" : ""}> Include ⭐ important words + teacher's questions</label>` : ""}
+        ${openN ? `<label class="checkrow"><input type="checkbox" id="sh-open" ${F.include_open ? "checked" : ""}> Include ✍️ open-ended questions (${openN})</label>` : ""}
+        <p class="muted small" style="margin:0">Only share notes you made or are allowed to share. Changed something later (like adding ⭐ important words)? Come back and tap <b>Update</b>: people who copied it get the new stuff.</p>
+        <button class="btn primary block" id="sh-go">${cur ? "🔄 Update shared set" : "🌐 Make it public"}</button>
+        ${cur ? `<button class="btn ghost block" id="sh-off">🔒 Make private again</button>` : ""}
+      </div></div>`;
+    const v = (x) => app.querySelector(x)?.value.trim() || "";
+    app.querySelector("#sh-go").onclick = async () => {
+      Object.assign(F, { title: v("#sh-title"), school: v("#sh-school"), teacher: v("#sh-teacher"), exam: v("#sh-exam"), include_imp: !!app.querySelector("#sh-imp")?.checked, include_open: !!app.querySelector("#sh-open")?.checked });
+      if (!F.title) return toast("Give it a title.");
+      if (!F.school && !F.teacher) return toast("Add your school or your professor's last name so classmates can find it.");
+      store.set("sm-my-school", F.school);
+      if (!cur) { // someone may have shared this class already
+        try {
+          const same = (await api(`/shared/search?q=${encodeURIComponent([F.school, F.teacher].filter(Boolean).join(" "))}`)).sets.filter((s) => !s.mine);
+          if (same.length && !(await confirmSheet("Already shared?", `${same.slice(0, 3).map((s) => `“${s.title}” by @${s.owner}`).join(", ")} ${same.length === 1 ? "is" : "are"} already shared for ${esc([F.school, F.teacher].filter(Boolean).join(", "))}. Share yours too?`, "Share mine too"))) return;
+        } catch {}
+      }
+      const b = app.querySelector("#sh-go"); b.disabled = true; b.textContent = "Saving…";
+      try { cur = (await api(`/courses/${id}/share`, { method: "POST", body: F })).set; } catch (e) { b.disabled = false; draw(); return toast(e.message); }
+      toast(cur.version > 1 ? "Updated. People who copied it will see the new stuff." : "Shared! Classmates can find it now."); draw();
+    };
+    const off = app.querySelector("#sh-off");
+    if (off) off.onclick = async () => {
+      if (!(await confirmSheet("Make it private?", "It disappears from search. People who already copied it keep their copy.", "Make private"))) return;
+      try { await api(`/courses/${id}/unshare`, { method: "POST" }); } catch (e) { return toast(e.message); }
+      cur = null; toast("Private again."); draw();
+    };
+  };
+  draw();
+});
+// A copied class: bring in the owner's newer version (new words, ⭐ marks, questions). Your progress stays.
+async function getSharedUpdate(c) {
+  const r = await api(`/shared/${c.shared_from}/data`), P = setParsed(r.data);
+  const out = await api(`/courses/${c.id}/cards`, { method: "POST", body: { cards: P.cards, questions: P.questions } });
+  if ((r.data.open || []).length) {
+    const fc = await api(`/fc/${c.id}`).catch(() => ({ open: [] })), have = new Set((fc.open || []).map((o) => o.q.toLowerCase()));
+    const add = r.data.open.filter((o) => o.q && !have.has(o.q.toLowerCase()));
+    if (add.length) await api(`/fc/${c.id}/open`, { method: "POST", body: { open: (fc.open || []).concat(add), state: fc.open_state || null } });
+  }
+  await api(`/shared/${c.shared_from}/link`, { method: "POST", body: { course_id: c.id } });
+  delete courseCache[c.id]; await loadMe();
+  return out;
+}
 // ---------- Manage cards: see every flashcard, edit or delete (flashcards only, never the lesson words) ----------
 async function fcManage(id) {
   setCurClass(id);

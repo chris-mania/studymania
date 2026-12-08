@@ -1608,3 +1608,14 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .hlv.getting{background:rgba(242,201,76,.16);color:var(--gold)}.hlv.gotit{background:var(--good-soft);color:var(--good)}
 .hmeta{font-size:12px;color:var(--muted)}
 .hardrow .gword{padding:10px 12px}.hardrow .gword b{font-size:16px}.hardrow .gword>span:not(.hlv):not(.hmeta){font-size:13.5px;line-height:1.35}.hlv{font-size:11px;padding:1px 7px}
+/* 📚 Shared sets */
+.pillrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sharepill{text-decoration:none;color:var(--muted)}.sharepill.on{color:var(--accent-text);background:var(--accent-soft)}
+.libcta{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:14px;padding:11px 13px;color:var(--fg);font:inherit;cursor:pointer;margin-bottom:12px}
+.libcta small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.35}
+.libsheet input[type=search]{width:100%}
+.liblist{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.libitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--fg);font:inherit;cursor:pointer}
+.libsample{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;margin:6px 0 12px}
+.libsample div{display:flex;flex-direction:column;background:var(--surface);border-radius:10px;padding:7px 10px;font-size:13.5px}.libsample span{color:var(--muted);font-size:12.5px}
+.shareform .row{gap:8px}.shareform .checkrow{font-size:14px}

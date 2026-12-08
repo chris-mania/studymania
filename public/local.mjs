@@ -60,7 +60,8 @@ function addContent(c, cards, questions, day) {
   const nc = (Array.isArray(cards) ? cards : []).map(cleanCard).filter(Boolean)
     .filter((k) => { const t = k.term.toLowerCase(); if (have.has(t)) { skipped++; if (k.important) { const o = c.cards.find((x) => x.term.toLowerCase() === t); if (o) o.important = 1; } return false; } have.add(t); return true; })
     .slice(0, Math.max(0, 800 - c.cards.length)).map((k) => ({ ...k, id: uid(), added_day: day }));
-  const nq = (Array.isArray(questions) ? questions : []).map(cleanQuestion).filter(Boolean).map((q) => ({ ...q, id: uid(), added_day: day }));
+  const haveQ = new Set(c.questions.map((q) => q.q.toLowerCase()));
+  const nq = (Array.isArray(questions) ? questions : []).map(cleanQuestion).filter(Boolean).filter((q) => { const t = q.q.toLowerCase(); if (haveQ.has(t)) return false; haveQ.add(t); return true; }).map((q) => ({ ...q, id: uid(), added_day: day }));
   c.cards.push(...nc); c.questions.push(...nq);
   return { added: nc.length, skipped, questions: nq.length };
 }
@@ -130,6 +131,7 @@ export async function localApi(path, method, body, day) {
       save(d); return { ok: true };
     }
   }
+  if (/^\/shared\/|^\/courses\/[\w-]+\/(share|unshare)$/.test(path)) fail("Shared study sets need a free account. Make one in Settings, it keeps everything you've done.", 403);
   const fm = path.match(/^\/fc\/([\w-]+)(\/custom|\/open)?$/);
   if (fm) {
     const c = d.courses.find((x) => x.id === fm[1]);

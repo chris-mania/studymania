@@ -354,6 +354,7 @@ export function summarize(course, cards, progress, today) {
     missed: mergeMissed(course.missed, [], []).filter((id) => cards.some((k) => k.id === id)).length,
     more_total: course.more_total ?? null, more_have: course.more_have ?? null, more_every: course.more_every || null, more_share: course.more_share ?? null, notes_done: course.notes_done ? 1 : 0,
     important: cards.filter((k) => k.important).length,
+    shared_from: course.shared_from || null, shared_ver: course.shared_ver || 0,
     hard: (() => { const ms = new Set(mergeMissed(course.missed, [], [])); return cards.filter((k) => { const lv = hardLevel(progress[k.id], ms.has(k.id), today); return lv && lv !== "gotit"; }).length; })(),
     archived: course.archived ? 1 : 0, paused: course.paused && !course.archived ? 1 : 0,
     total: cards.length, learned, due: course.archived ? 0 : due, retest: course.archived ? 0 : retest, strong, tricky, know, lessons: lessons.length, plan: p,

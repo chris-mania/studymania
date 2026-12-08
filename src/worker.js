@@ -2,6 +2,7 @@
 import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
 import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
+import { library, sharedUpdates, LIBRARY_TABLES_DELETE } from "./library.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
 import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "../public/shared.mjs";
 
@@ -126,7 +127,9 @@ async function insertContent(env, courseId, userId, rawCards, rawQuestions, day)
   const cards = (Array.isArray(rawCards) ? rawCards : []).map((r) => keepDay(r, cleanCard(r))).filter(Boolean)
     .filter((c) => { const k = c.term.toLowerCase(); if (have.has(k)) { skipped++; if (c.important) markOld.push(k); return false; } have.add(k); return true; })
     .slice(0, Math.max(0, room));
-  const qs = (Array.isArray(rawQuestions) ? rawQuestions : []).map((r) => keepDay(r, cleanQuestion(r))).filter(Boolean).slice(0, 400);
+  const haveQ = new Set((await env.DB.prepare("SELECT lower(q) AS q FROM questions WHERE course_id = ?").bind(courseId).all()).results.map((r) => r.q));
+  const qs = (Array.isArray(rawQuestions) ? rawQuestions : []).map((r) => keepDay(r, cleanQuestion(r))).filter(Boolean)
+    .filter((q) => { const t = q.q.toLowerCase(); if (haveQ.has(t)) return false; haveQ.add(t); return true; }).slice(0, 400);
   const cardStmt = env.DB.prepare(
     `INSERT INTO cards (id, course_id, user_id, ord, added_day, topic, term, full, definition, simple, hook, example, answer, traps, confuse, related, formula, question, parts, scenario, important)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -344,7 +347,9 @@ async function api(req, env, url) {
   const day = qday || localNow(user.tz).day;
 
   if (path === "/me" && method === "GET") {
-    return json({ user: publicUser(user, day), courses: await courseSummaries(env, user.id, day), today: await today(env, user.id, day) });
+    const courses = await courseSummaries(env, user.id, day), up = await sharedUpdates(env, courses);
+    for (const c of courses) { const s = c.shared_from && up[c.shared_from]; if (s && !s.hidden && s.version > (c.shared_ver || 0)) c.shared_update = { by: s.owner, version: s.version }; }
+    return json({ user: publicUser(user, day), courses, today: await today(env, user.id, day) });
   }
   if (path === "/me" && method === "PATCH") {
     const b = await readBody(req);
@@ -428,6 +433,7 @@ async function api(req, env, url) {
     return json({ ok: true, courses: courses.length });
   }
 
+  { const lib = await library(path, method, req, env, user, day, { json, err, readBody, ownCourse }); if (lib) return lib; }
   const m = path.match(/^\/courses\/([\w-]+)(\/[\w-]+)?$/);
   if (m) {
     const course = await ownCourse(env, m[1], user.id);
@@ -441,7 +447,8 @@ async function api(req, env, url) {
         .map((q) => ({ ...q, choices: JSON.parse(q.choices || "[]") }));
       const prog = (await env.DB.prepare("SELECT card_id, box, due, learned_at, right_count, wrong_count, last_seen, hist FROM progress WHERE course_id = ?").bind(course.id).all()).results;
       const exams = (await env.DB.prepare("SELECT day, score, total FROM exams WHERE course_id = ? ORDER BY day DESC, rowid DESC LIMIT 10").bind(course.id).all()).results;
-      return json({ course, cards, questions, exams, progress: Object.fromEntries(prog.map((p) => [p.card_id, p])) });
+      const shared = await env.DB.prepare("SELECT id, version, copies, hidden FROM shared_sets WHERE course_id = ?").bind(course.id).first();
+      return json({ course, cards, questions, exams, progress: Object.fromEntries(prog.map((p) => [p.card_id, p])), shared: shared || null });
     }
     if (!sub && method === "PATCH") {
       const b = await readBody(req), p = planFields(b, course);
@@ -468,6 +475,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!sub && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM shared_sets WHERE course_id = ? AND owner_id = ?").bind(course.id, user.id).run(); // a deleted class stops being shared
       await env.DB.batch(["progress", "cards", "questions", "exams"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE course_id = ?`).bind(course.id))
         .concat(env.DB.prepare("DELETE FROM courses WHERE id = ?").bind(course.id)));
       return json({ ok: true });
@@ -687,6 +695,7 @@ async function api(req, env, url) {
     await env.DB.batch(["progress", "cards", "questions", "exams", "courses", "days", "push_subs", "sessions", "flashcards"]
       .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
       .concat(SOCIAL_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
+      .concat(LIBRARY_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
       .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": cookieFor("", url, 0) });
   }
