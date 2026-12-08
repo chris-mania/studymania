@@ -1619,3 +1619,36 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .libsample{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;margin:6px 0 12px}
 .libsample div{display:flex;flex-direction:column;background:var(--surface);border-radius:10px;padding:7px 10px;font-size:13.5px}.libsample span{color:var(--muted);font-size:12.5px}
 .shareform .row{gap:8px}.shareform .checkrow{font-size:14px}
+/* 🎤 Presentations */
+.talkswitch{display:block;background:var(--accent-soft);border-radius:12px;padding:9px 12px;font-size:13.5px;color:var(--fg);text-decoration:none;margin-bottom:4px}
+.talkswitch b{color:var(--accent-text)}
+.ct-sub{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-top:2px;text-align:center}
+.talktag{display:inline-block;font-size:11.5px;font-weight:700;background:var(--accent-soft);color:var(--accent-text);border-radius:10px;padding:2px 8px;width:fit-content}
+.ctile.talk .talktag{margin:2px 0}
+.tkinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.tkind{position:relative;display:flex;flex-direction:column;gap:4px;border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:11px 30px 11px 11px;cursor:pointer;font-weight:700;font-size:14px;line-height:1.25}
+.tkind.on{border-color:var(--accent);background:var(--accent-soft)}
+.tk-ic{font-size:22px}
+.ibtn{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--muted);background:none;color:var(--muted);font:italic 700 12px/1 Georgia,serif;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+.tkind .ibtn{position:absolute;top:8px;right:8px}
+.talkex{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
+.tparts{display:flex;flex-direction:column;gap:6px}
+.tpart{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:12px;padding:9px 11px;font-weight:600;font-size:14.5px;cursor:pointer}
+.tpart input{appearance:none;-webkit-appearance:none;width:20px;height:20px;min-width:20px;border:2px solid var(--line);border-radius:6px;margin:0;display:grid;place-content:center;background:var(--bg)}
+.tpart input:checked{background:var(--accent);border-color:var(--accent)}
+.tpart input:checked::after{content:"✓";color:#fff;font-size:13px;font-weight:800}
+.tpart input:disabled{opacity:.4}
+.tpart small{margin-left:auto;color:var(--muted);font-weight:500;font-size:12px}
+.tstyles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tstyle{text-align:left;border:2px solid var(--line);background:var(--surface);color:var(--fg);border-radius:14px;padding:10px 11px;font:inherit;cursor:pointer}
+.tstyle b{display:block;font-size:14px}.tstyle small{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.3}
+.tstyle.on{border-color:var(--accent);background:var(--accent-soft)}
+.tvlinks{display:flex;justify-content:center;gap:18px;font-size:14px}.tvlinks a{color:var(--accent-text);font-weight:700;text-decoration:none}
+.tsay{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.tsay textarea{width:100%}
+.thint{font-family:ui-monospace,Menlo,monospace;font-size:14px;color:var(--muted);margin:10px 0 0;line-height:1.6}
+.tkeys{display:flex;flex-wrap:wrap;gap:6px}
+.tkey{border:1.5px dashed var(--line);background:none;color:var(--fg);border-radius:14px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+.tkey.hit{border-style:solid;border-color:var(--good);color:var(--good);font-weight:700}
+#tg-clock.warn{color:var(--bad);font-weight:800}
+.tedit textarea,.tedit input:not([type=checkbox]){width:100%}
+.talkgo .lbl,.talkex+.lbl,.sheet .lbl{font:700 12px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}

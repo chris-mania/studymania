@@ -3,6 +3,7 @@ import { sendPush } from "./webpush.js";
 import { ensureDb } from "./migrate.js";
 import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { library, sharedUpdates, LIBRARY_TABLES_DELETE } from "./library.js";
+import { talks, talkList, TALK_TABLES_DELETE } from "./talks.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
 import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "../public/shared.mjs";
 
@@ -162,6 +163,16 @@ async function today(env, userId, day) {
   return { xp: row?.xp || 0, rounds: row?.rounds || 0, lessons: row?.lessons || 0, reviews: row?.reviews || 0, recent: results };
 }
 
+// Presentation practice lights the streak only on days with no lessons waiting (same freeze rules as a lesson).
+const lessonsLeftToday = async (env, user, day) => (await courseSummaries(env, user.id, day)).reduce((a, c) => a + (c.paused ? 0 : c.plan?.todayLeft || 0), 0);
+async function lightStreak(env, user, day) {
+  if (user.last_study_day === day) return false;
+  let streak = user.streak || 0, freezes = user.freezes || 0;
+  const st = streakState(user, day);
+  if (st.protectedBy) { freezes -= st.protectedBy; streak += 1; } else streak = st.streak ? streak + 1 : 1;
+  await env.DB.prepare("UPDATE users SET streak = ?, freezes = ?, best_streak = MAX(best_streak, ?), last_study_day = ? WHERE id = ?").bind(streak, freezes, streak, day, user.id).run();
+  return true;
+}
 const readBody = async (req) => { try { return await req.json(); } catch { return {}; } };
 
 function planFields(b, course = {}) {
@@ -355,7 +366,7 @@ async function api(req, env, url) {
     const courses = await courseSummaries(env, user.id, day), up = await sharedUpdates(env, courses);
     for (const c of courses) { const s = c.shared_from && up[c.shared_from]; if (s && !s.hidden && s.version > (c.shared_ver || 0)) c.shared_update = { by: s.owner, version: s.version }; }
     const st = (await env.DB.prepare("SELECT k, v FROM app_state WHERE k IN ('cron_last', 'cron_src')").all()).results, sv = Object.fromEntries(st.map((r) => [r.k, r.v]));
-    return json({ user: publicUser(user, day), courses, today: await today(env, user.id, day), cron: sv.cron_last ? { last: +sv.cron_last, src: sv.cron_src } : null });
+    return json({ user: publicUser(user, day), courses, talks: await talkList(env, user.id), today: await today(env, user.id, day), cron: sv.cron_last ? { last: +sv.cron_last, src: sv.cron_src } : null });
   }
   if (path === "/me" && method === "PATCH") {
     const b = await readBody(req);
@@ -440,6 +451,7 @@ async function api(req, env, url) {
   }
 
   { const lib = await library(path, method, req, env, user, day, { json, err, readBody, ownCourse }); if (lib) return lib; }
+  if (path.startsWith("/talks")) { const r = await talks(path, method, req, env, user, day, { json, err, readBody, lessonsLeftToday, lightStreak }); if (r) return r; }
   const m = path.match(/^\/courses\/([\w-]+)(\/[\w-]+)?$/);
   if (m) {
     const course = await ownCourse(env, m[1], user.id);
@@ -702,6 +714,7 @@ async function api(req, env, url) {
       .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
       .concat(SOCIAL_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
       .concat(LIBRARY_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
+      .concat(TALK_TABLES_DELETE(user.id).map(([sql, ...v]) => env.DB.prepare(sql).bind(...v)))
       .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)));
     return json({ ok: true }, 200, { "set-cookie": cookieFor("", url, 0) });
   }

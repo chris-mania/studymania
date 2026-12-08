@@ -1,4 +1,5 @@
 // No-account mode: the same API as the server, but everything lives in this browser.
+import { cleanTalk, talkEvent, talkPracticedToday, TALKXP } from "./talk.mjs";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "./pet.mjs";
 import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "./shared.mjs";
 
@@ -16,6 +17,7 @@ export const hasGuestData = () => { try { return !!JSON.parse(localStorage.getIt
 export const guestExport = () => load();
 export const clearGuest = () => { try { localStorage.removeItem(KEY); } catch {} };
 
+const talkSum = (t) => ({ id: t.id, title: t.title, kind: t.kind, date: t.date, color: t.color || 0, slides: (t.data?.slides || []).length, qa: (t.data?.qa || []).length });
 const fail = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
 function streakState(u, day) {
   const streak = u.streak || 0;
@@ -71,7 +73,38 @@ export async function localApi(path, method, body, day) {
   const b = body || {};
 
   if (path === "/me" && method === "GET") {
-    return { user: pubUser(d.user, day), courses: d.courses.map((c) => summarize(c, c.cards, c.progress, day)), today: todayInfo(d, day) };
+    return { user: pubUser(d.user, day), courses: d.courses.map((c) => summarize(c, c.cards, c.progress, day)), talks: (d.talks || []).map(talkSum), today: todayInfo(d, day) };
+  }
+  // ---------- 🎤 presentations (same rules as src/talks.js) ----------
+  if (path.startsWith("/talks")) {
+    d.talks = d.talks || [];
+    if (path === "/talks" && method === "POST") {
+      const t = cleanTalk(b); if (!t.title) fail("Give it a name.");
+      if (d.talks.length >= 50) fail("That's a lot of presentations. Delete an old one first.");
+      const id = uid(); d.talks.push({ id, ...t, progress: {}, xp_rec: null, created_at: Date.now() }); save(d); return { id };
+    }
+    const m = path.match(/^\/talks\/([\w-]+)(\/practice)?$/), t = m && d.talks.find((x) => x.id === m[1]);
+    if (!t) fail("That presentation wasn't found.", 404);
+    if (!m[2] && method === "GET") return { talk: { ...t, xp_rec: undefined }, xp_today: t.xp_rec?.day === day ? t.xp_rec.xp : 0, cap: TALKXP.CAP };
+    if (!m[2] && method === "PATCH") {
+      const c = cleanTalk({ title: b.title ?? t.title, kind: b.kind ?? t.kind, date: b.date !== undefined ? b.date : t.date, color: b.color ?? t.color, data: b.data ?? t.data });
+      Object.assign(t, { ...c, title: c.title || t.title }); if (b.progress !== undefined) t.progress = b.progress || {}; save(d); return { ok: true };
+    }
+    if (!m[2] && method === "DELETE") { d.talks = d.talks.filter((x) => x !== t); save(d); return { ok: true }; }
+    if (m[2] && method === "POST") {
+      let rec = t.xp_rec, delta = 0, note = null, lit = false;
+      if (b.ev) ({ rec, delta, note } = talkEvent(rec, day, b.ev, Date.now()));
+      t.xp_rec = rec; if (b.progress) t.progress = b.progress;
+      const u = d.user;
+      if (delta) { u.xp = (u.xp || 0) + delta; u.points = (u.points || 0) + Math.floor(delta / 2); const x = d.days[day] || {}; d.days[day] = { ...x, xp: (x.xp || 0) + delta }; }
+      const left = d.courses.reduce((a, c) => a + (c.paused ? 0 : summarize(c, c.cards, c.progress, day).plan?.todayLeft || 0), 0);
+      if (b.ev?.type === "done" && talkPracticedToday(rec, day) && u.last_study_day !== day && !u.paused_since && !left) {
+        const st = streakState(u, day);
+        if (st.protectedBy) { u.freezes = (u.freezes || 0) - st.protectedBy; u.streak = (u.streak || 0) + 1; } else u.streak = st.streak ? (u.streak || 0) + 1 : 1;
+        u.best_streak = Math.max(u.best_streak || 0, u.streak); u.last_study_day = day; lit = true;
+      }
+      save(d); return { delta, note, xp_today: rec?.day === day ? rec.xp : 0, cap: TALKXP.CAP, streak_lit: lit };
+    }
   }
   if (path === "/me" && method === "PATCH") {
     if (b.name !== undefined) d.user.name = String(b.name).slice(0, 60);

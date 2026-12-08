@@ -1,4 +1,5 @@
 /* Study Mania — app screens */
+import { TALK_KINDS, cleanTalkData } from "./talk.mjs";
 import { openClean, cleanCard, cleanQuestion, hardLevel, HARD_LEVELS, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
@@ -653,13 +654,13 @@ route(/^\/$/, () => {
         <span class="un-title">${esc(nx.title)}</span>
         <span class="un-sub">${esc(nx.sub)}</span>
         <span class="btn primary block un-btn">${nx.k === "review" ? "Start review" : did ? "Keep going" : "Start"}</span>
-      </a>${nx.k === "review" ? `<button class="btn ghost small" id="skip-rev" style="margin-top:-6px">Skip review for today. Go to a lesson instead</button>` : ""}` : !courses.length ? `<a class="upnext" href="#/add"><span class="kicker">Whenever you're ready</span><span class="un-title">Add your first class</span><span class="un-sub">Takes about 5 minutes, then it's saved forever. No rush, look around first.</span><span class="btn block un-btn">Add a class</span></a>` : ""}
+      </a>${nx.k === "review" ? `<button class="btn ghost small" id="skip-rev" style="margin-top:-6px">Skip review for today. Go to a lesson instead</button>` : ""}` : !courses.length ? `<a class="upnext" href="#/add"><span class="kicker">Whenever you're ready</span><span class="un-title">Add your first class</span><span class="un-sub">Takes about 5 minutes, then it's saved forever. No rush, look around first.</span><span class="btn block un-btn">Add a class</span></a>${(ME.talks || []).length ? "" : `<a class="talkswitch" href="#/talk/new">🎤 Practicing a presentation instead? <b>Start here</b></a>`}` : ""}
     ${courses.some((c) => c.total) && !(G.done && nx) ? `<a class="cramcard" href="#/study">
       <span class="cc-icon" aria-hidden="true">⚡</span>
       <div class="grow"><b>Study &amp; Games</b><span>Flashcards · exams · hard words · games</span></div>
       <span class="cc-go">Start</span>
     </a>` : ""}
-    ${courses.length ? `<h3 style="margin:2px 0 -4px">Your classes</h3><div class="cgrid">${courses.map((c) => {
+    ${courses.length || (ME.talks || []).length ? `<h3 style="margin:2px 0 -4px">Your classes</h3><div class="cgrid">${courses.map((c) => {
       const pct = c.total ? Math.round((c.learned / c.total) * 100) : 0, n = c.exam_date ? daysUntil(c.exam_date) : null;
       const due = reviewSkipped(c.id) ? 0 : c.due || 0, left = c.plan.todayLeft || 0, doneToday = c.plan.perDay && !left && c.plan.todayDone;
       return `<a class="ctile ${c.archived ? "finished" : ""}" href="#/c/${c.id}" style="--sc:${colorVar(c.color)}">
@@ -668,7 +669,7 @@ route(/^\/$/, () => {
         <div class="bar" role="img" aria-label="${pct}% learned"><i style="width:0" data-w="${pct}"></i></div>
         <span class="ct-meta">${c.learned}/${c.total}${left ? ` · <b>${plural(left, "lesson")}</b>` : doneToday ? ` · <b class="ok">✓ done</b>` : ""}${due ? ` · 🔁 ${due}` : ""}</span>
       </a>`;
-    }).join("")}<a class="ctile add" href="#/add"><span class="ct-plus">+</span>Add a class</a></div>` : ""}
+    }).join("")}${(ME.talks || []).map(talkTile).join("")}<a class="ctile add" href="#/add"><span class="ct-plus">+</span>Add a class<small class="ct-sub">or a presentation to practice</small></a></div>` : ""}
   </div>`;
   requestAnimationFrame(() => setTimeout(() => {
     const f = app.querySelector(".streak-ring .fill"); if (f) f.style.strokeDashoffset = C * (1 - frac);
@@ -1105,7 +1106,7 @@ function loadSocial() {
   if (GUEST || !ME?.user) return Promise.resolve(null);
   return (socP ||= api("/social").then((r) => { SOC = r; drawBanners(); return r; }).catch(() => SOC).finally(() => { socP = null; }));
 }
-const inPlay = () => /^#\/(s|exam|game|duel|cram|study)\//.test(location.hash) || location.hash === "#/add";
+const inPlay = () => /^#\/(s|exam|game|duel|cram|study|talk)\//.test(location.hash) || location.hash === "#/add";
 // A duel you sent that your friend hasn't played yet (read-only: never changes the duel itself).
 const sentDuel = (fid) => (SOC?.duels?.waiting || []).find((d) => d.other?.id === fid);
 const timeLeft = (ms) => { const h = Math.max(0, Math.round((ms - Date.now()) / 36e5)); return h >= 24 ? `${plural(Math.ceil(h / 24), "day")} left` : `${plural(Math.max(1, h), "hour")} left`; };
@@ -1726,6 +1727,7 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
     const stepBar = `<div class="steps">${[1, 2, 3].map((i) => `<i class="${i <= S.step ? "on" : ""}"></i>`).join("")}</div>`;
     let body = "";
     if (S.step === 1) body = `
+      <a class="talkswitch" href="#/talk/new">🎤 Practicing a presentation instead? <b>Switch</b></a>
       <h1>New subject</h1>
       <label class="field">What class or exam is it?<input id="a-name" value="${esc(S.name)}" placeholder="e.g. Supply Chain Midterm" maxlength="80"></label>
       ${planFormHTML(S.plan)}
@@ -4686,6 +4688,370 @@ if ("serviceWorker" in navigator) {
   });
   window.addEventListener("hashchange", () => { if (pendingReload && safeToReload()) location.reload(); });
 }
+// ---------- 🎤 Presentations: practice a talk, a script, a pitch or a Q&A defense ----------
+// Separate from classes (no lessons, no hard words). A little XP per part (capped), and practice only
+// lights the streak on days with no lessons waiting.
+const TALK_INFO = {
+  slides: { what: "You have slides and talk about each one. You don't memorize every word: just your opening line, a few points, and the takeaway for each slide.",
+    good: "Class presentations, group projects (just your slides), work updates.",
+    ex: `<b>Slide 3 · Our results</b><br>Opening: "So what did we actually find?"<br>Points: sales up 23% · mostly repeat buyers · costs stayed flat<br>Takeaway: "The loyalty program paid for itself."` },
+  qa: { what: "No slides. Someone asks you questions and you answer out loud: a professor, a panel, an interviewer.",
+    good: "Project or thesis defenses, oral exams, interviews, the Q&A after any talk.",
+    ex: `<b>Q: "Why did you only survey 120 people?"</b><br>Answer: "120 was enough for a 9% margin of error, and it's what we could reach in 3 weeks."<br>Follow-up they might ask: "Would a bigger sample change the result?"` },
+  script: { what: "You have to say it exactly, word for word. You practice one chunk at a time, with hints you can tap when you get stuck.",
+    good: "Speeches, monologues, a memorized intro or closing.",
+    ex: `<b>Opening</b><br>"Good morning everyone. Three years ago, I couldn't swim a single lap…"<br><b>Part 2</b><br>"What changed wasn't my strength. It was my coach."` },
+  pitch: { what: "A short pitch, about 1 to 2 minutes, to sell an idea: hook, problem, solution, proof, and the ask.",
+    good: "Startup or class pitches, elevator pitches, Shark Tank-style projects.",
+    ex: `<b>Hook</b>: "Every semester, 40% of students cram the night before."<br><b>Problem</b>: cramming doesn't stick<br><b>Ask</b>: "We're asking for $5,000 to launch at 3 schools."` },
+};
+const TALK_STYLES = {
+  word: ["📜 Word for word", "Memorize it exactly. Tap for hints when stuck."],
+  keys: ["🎯 Key points", "Say the main ideas in your own words."],
+  run: ["⏱️ Run-through", "Start to finish out loud, with a timer."],
+  hot: ["🔥 Q&A hot seat", "Random questions, 30 seconds each, plus follow-ups."],
+};
+const TALK_PARTS = { open: "Openings", points: "Main points", close: "Closings & handoffs", script: "Script", qa: "Q&A" };
+const TALK_DEF_STYLE = { slides: "keys", qa: "hot", script: "word", pitch: "run" };
+const talkTag = `<span class="talktag">🎤 Presentation</span>`;
+const talkWhen = (t) => { if (!t.date) return ""; const n = daysUntil(t.date); return n < 0 ? "Done" : n === 0 ? "Today!" : n === 1 ? "Tomorrow" : `in ${n} days`; };
+function talkTile(t) {
+  const n = t.date ? daysUntil(t.date) : null, parts = [t.slides && plural(t.slides, TALK_KINDS[t.kind]?.short === "Pitch" ? "part" : "slide"), t.qa && plural(t.qa, "question")].filter(Boolean).join(" · ");
+  return `<a class="ctile talk" href="#/talk/${t.id}" style="--sc:${colorVar(t.color)}"><b class="ct-name">${esc(t.title)}</b>${talkTag}
+    ${t.date ? `<span class="ct-exam ${n !== null && n >= 0 && n <= 3 ? "warn" : ""}">${talkWhen(t)}</span>` : ""}<span class="ct-meta">${parts || "Add your talk →"}</span></a>`;
+}
+function talkInfoSheet(kind) {
+  const k = TALK_KINDS[kind], i = TALK_INFO[kind];
+  const el = sheet(`<h2 style="margin-top:0">${k.icon} ${k.name}</h2><p>${i.what}</p><p class="muted small"><b>Good for:</b> ${i.good}</p>
+    <div class="lbl">Example</div><div class="talkex">${i.ex}</div><button class="btn primary block" id="ti-ok" style="margin-top:12px">Got it</button>`);
+  el.querySelector("#ti-ok").onclick = () => el.remove();
+}
+function talkPrompt(t) {
+  const kind = t.kind, when = t.date ? ` It's on ${t.date}.` : "";
+  const how = {
+    slides: `This is a slide presentation with talking points. Put ONE entry in "slides" for each slide I present. If it's a group presentation, include only MY slides, and make "close" my handoff line to the next speaker.
+- "open": the opening line for that slide (1 sentence, how I'd actually say it).
+- "points": 3 to 5 short talking points (a few words each, not full sentences). About 30 to 40 seconds per slide.
+- "close": the takeaway line (or my handoff line).
+- "keys": the exact numbers, names and terms I must say on that slide.
+- "intro" / "outro": the first and last lines of my whole part.
+Also add 5 to 8 likely audience questions in "qa".`,
+    qa: `This is a Q&A / defense (no slides). Put 12 to 20 likely questions in "qa", including the tough ones (mark those "tough": true).
+- "q": the question. "alt": 2 other ways it could be asked.
+- "a": my direct answer, 1 to 3 sentences (20 to 40 seconds out loud).
+- "why": the reasoning or proof behind it (1 to 2 sentences).
+- "follow": the follow-up question they'd most likely ask next.
+- "keys": the exact numbers, names and terms my answer must include.
+Leave "slides" and "script" empty.`,
+    script: `This is a word-for-word script. Split the WHOLE script into "script" chunks of 1 to 3 sentences each, in order, with a short "label" for each (like "Opening", "Slide 2: Pricing"). Copy my words EXACTLY, never reword or shorten them. Also add 3 to 5 likely questions in "qa" if people can ask questions after.`,
+    pitch: `This is a short pitch (about 1 to 2 minutes). Use "slides" as the sections of the pitch, in order: Hook, Problem, Solution, Proof, Ask (skip any that don't fit).
+- "title": the section name. "open": the exact line I'll say to start it.
+- "points": 1 to 3 short beats. "keys": numbers and names I must say.
+Also add 5 to 8 tough questions an investor or judge could ask in "qa".`,
+  }[kind];
+  return `I'm practicing a presentation in an app called Study Mania. It's called "${t.title}".${when}
+
+FIRST: look back through this chat. If my presentation, slides, script, notes or answers are already here, use them. If not, ask me to paste or attach them, then wait.
+
+Then ask me ONE question before writing anything: "Do you already have exact opening and closing lines you want to say, or should I write them for you?" Wait for my answer. (Skip this question if I already told you.)
+
+Rules:
+- Keep MY exact words wherever I wrote them. Don't reword my lines.
+- Only write new lines where I asked you to or where something is missing.
+- Keep it natural, the way a student would actually say it out loud.
+
+${how}
+
+When you're done, reply with ONLY this JSON in ONE code block (leave out anything that doesn't apply, use empty lists):
+{"talk":{"intro":"","slides":[{"title":"","open":"","points":[""],"close":"","keys":[""]}],"outro":"","script":[{"label":"","text":""}],"qa":[{"q":"","alt":[""],"a":"","why":"","follow":"","keys":[""],"tough":false}]}}`;
+}
+function talkParse(txt) {
+  const j = looseJSON(txt), d = cleanTalkData(j.talk || j);
+  if (!d.slides.length && !d.qa.length && !d.script.length && !d.intro) throw new Error("No presentation found in that reply. Copy the AI's whole reply and paste it here.");
+  return d;
+}
+// Every practice "part" is one cue → answer.
+function talkItems(t, parts, slidesOn) {
+  const d = t.data, out = [], mine = d.slides.map((s, i) => [s, i]).filter(([s, i]) => s.mine !== false && (!slidesOn || slidesOn.includes(i)));
+  const pitch = t.kind === "pitch", sl = (s, i) => `${pitch ? "" : `Slide ${i + 1}`}${s.title ? `${pitch ? "" : " · "}${s.title}` : ""}`;
+  if (parts.has("open") && d.intro) out.push({ id: "i", part: "open", where: "Start of your talk", cue: "How do you open?", ans: d.intro, exact: true });
+  for (const [s, i] of mine) {
+    if (parts.has("open") && s.open) out.push({ id: `s${i}o`, part: "open", where: sl(s, i), cue: "Opening line", ans: s.open, exact: true, keys: s.keys });
+    if (parts.has("points") && s.points.length) out.push({ id: `s${i}p`, part: "points", where: sl(s, i), cue: `Your ${plural(s.points.length, "point")}`, ans: s.points, keys: s.keys.length ? s.keys : s.points });
+    if (parts.has("close") && s.close) out.push({ id: `s${i}c`, part: "close", where: sl(s, i), cue: "Closing line / handoff", ans: s.close, exact: true });
+  }
+  if (parts.has("close") && d.outro) out.push({ id: "o", part: "close", where: "End of your talk", cue: "How do you close?", ans: d.outro, exact: true });
+  if (parts.has("script")) d.script.forEach((x, i) => out.push({ id: `x${i}`, part: "script", where: x.label || `Part ${i + 1}`, cue: i ? `Right after: "…${d.script[i - 1].text.split(" ").slice(-5).join(" ")}"` : "From the very start", ans: x.text, exact: true }));
+  if (parts.has("qa")) d.qa.forEach((x, i) => out.push({ id: `q${i}`, part: "qa", where: x.tough ? "Tough question" : "Question", cue: x.q, alts: x.alt, ans: x.a, why: x.why, follow: x.follow, keys: x.keys }));
+  return out;
+}
+// Forgiving check: numbers can be said as words ("twenty three" = 23), small typos are fine.
+const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+function numWords(text) {
+  const ws = _norm(String(text).replace(/(\d),(\d{3})/g, "$1$2").replace(/-/g, " ")), out = [];
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    if (w in NUMW) {
+      let n = NUMW[w];
+      if (n >= 20 && NUMW[ws[i + 1]] > 0 && NUMW[ws[i + 1]] < 10) n += NUMW[ws[++i]];
+      if (ws[i + 1] === "hundred") { n *= 100; i++; if (ws[i + 1] === "and") i++; if (ws[i + 1] in NUMW) { let m = NUMW[ws[++i]]; if (m >= 20 && NUMW[ws[i + 1]] > 0 && NUMW[ws[i + 1]] < 10) m += NUMW[ws[++i]]; n += m; } }
+      if (ws[i + 1] === "thousand") { n *= 1000; i++; }
+      out.push(String(n));
+    } else if (w === "percent") continue; else out.push(w);
+  }
+  return out;
+}
+const talkHit = (said, key) => { const ws = numWords(said), need = numWords(key).filter((w) => !STOP.has(w)); return need.length > 0 && need.filter((n) => ws.some((w) => _near(w, n))).length >= Math.ceil(need.length * 0.75); };
+const talkMatch = (said, text) => { const ws = numWords(said), need = numWords(text); if (!need.length) return 0; let i = 0, hit = 0; for (const n of need) { const j = ws.indexOf(ws.slice(i).find((w) => _near(w, n))); if (j >= i) { hit++; i = j + 1; } } return hit / need.length; };
+const hintOf = (text, lv) => String(text).split(/\s+/).map((w, i) => (lv >= 2 && i < 4) ? w : w.replace(/^([^a-z0-9]*[a-z0-9])[a-z0-9'’]*/i, "$1_")).join(" ");
+let talkRec = null;
+function talkMic(ta, onText) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  if (talkRec) { try { talkRec.stop(); } catch {} talkRec = null; return null; }
+  const r = new SR(), base = ta.value ? ta.value + " " : "";
+  r.lang = navigator.language || "en-US"; r.continuous = true; r.interimResults = true;
+  r.onresult = (e) => { let s = ""; for (const x of e.results) s += x[0].transcript; ta.value = base + s; onText(ta.value); };
+  r.onerror = (e) => { talkRec = null; onText(ta.value, e.error === "not-allowed" ? "Mic is blocked. Use the 🎙️ on your keyboard instead." : null); };
+  r.onend = () => { talkRec = null; onText(ta.value, "stop"); };
+  try { r.start(); talkRec = r; } catch { return null; }
+  return r;
+}
+async function talkLoad(id) { const r = await api(`/talks/${id}`); return r; }
+const talkHead = (back, t, title, sub) => `${topbar(back)}<div><div class="classtag" style="--sc:${colorVar(t.color)}"><span class="dot"></span>${esc(t.title)}</div>${talkTag}<h1 style="margin-top:6px">${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ""}</div>`;
+
+// New presentation: pick a type (with ⓘ), name, date.
+route(/^\/talk\/new$/, () => {
+  const S = { kind: store.get("sm-talk-kind", "slides"), title: "", date: "" };
+  const draw = () => {
+    app.innerHTML = `<div class="stack">${topbar("/add")}
+      <a class="talkswitch" href="#/add">📚 Adding a class instead? <b>Switch back</b></a>
+      <div>${talkTag}<h1 style="margin-top:6px">Practice a presentation</h1><p class="muted">Get your talk into Study Mania, then practice just the parts you want: your openings, the main points, the Q&A.</p></div>
+      <div class="field" style="font-weight:700;font-size:15px">What kind is it?
+        <div class="tkinds">${Object.entries(TALK_KINDS).map(([k, v]) => `<div class="tkind ${S.kind === k ? "on" : ""}" role="button" tabindex="0" data-k="${k}"><span class="tk-ic">${v.icon}</span><span class="tk-name">${v.name}</span><button type="button" class="ibtn" data-i="${k}" aria-label="What is ${v.name}?">i</button></div>`).join("")}</div></div>
+      <label class="field">Name it<input id="t-title" value="${esc(S.title)}" placeholder="e.g. Marketing group project" maxlength="80"></label>
+      <label class="field">When is it? <span class="muted small">(optional)</span><input id="t-date" type="date" value="${esc(S.date)}"></label>
+      <button class="btn primary block" id="t-next">Next</button></div>`;
+    app.querySelector("#t-title").oninput = (e) => (S.title = e.target.value);
+    app.querySelector("#t-date").oninput = (e) => (S.date = e.target.value);
+    app.querySelectorAll("[data-k]").forEach((b) => (b.onclick = (e) => { if (e.target.closest("[data-i]")) return; S.kind = b.dataset.k; store.set("sm-talk-kind", S.kind); draw(); }));
+    app.querySelectorAll("[data-i]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); talkInfoSheet(b.dataset.i); }));
+    app.querySelector("#t-next").onclick = async (e) => {
+      if (!S.title.trim()) return toast("Give it a name first.");
+      e.target.disabled = true;
+      try { const r = await api("/talks", { method: "POST", body: { title: S.title, kind: S.kind, date: S.date || null, color: ((ME.talks || []).length + ME.courses.length) % COLORS } }); await loadMe(); go(`/talk/${r.id}/make`); }
+      catch (er) { e.target.disabled = false; toast(er.message); }
+    };
+  };
+  draw();
+});
+
+// Get the talk in: one copy-paste with your own AI, or type it yourself.
+route(/^\/talk\/([\w-]+)\/make$/, async (id) => {
+  const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here0) return;
+  const t = R.talk, has = t.data.slides.length || t.data.qa.length || t.data.script.length;
+  const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
+  app.innerHTML = `<div class="stack">${talkHead(`/talk/${id}`, t, has ? "Redo it with AI" : "Add your presentation", "Your own AI (ChatGPT, Claude or Gemini) turns your slides or notes into practice cards. Free, one copy-paste.")}
+    <div class="card stack"><b>1. Copy the prompt</b>
+      <button class="btn primary block" id="tm-copy">📋 Copy prompt</button>
+      <p class="muted small"><b>Best:</b> paste it into the same AI chat where you made your presentation, so it already has everything. Otherwise attach your slides, script or notes with it.</p></div>
+    <div class="card stack"><b>2. Answer its question</b><p class="muted small" style="margin:0">It'll ask once if you have exact opening and closing lines, or if it should write them.</p></div>
+    <div class="card stack"><b>3. Paste the AI's whole reply here</b>
+      <p class="muted small">Tip: tap the <b>Copy</b> button on the AI's code box (top right of the box), then paste here.</p>
+      <textarea id="tm-paste" rows="5" placeholder='Paste the reply (it starts with {"talk":'></textarea>
+      <button class="btn primary block" id="tm-add">${has ? "Replace with this" : "Add it"}</button></div>
+    <button class="btn ghost block" id="tm-hand">Or type it in yourself</button></div>`;
+  on("#tm-copy", async () => { const p = talkPrompt(t); try { await navigator.clipboard.writeText(p); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(p); } });
+  on("#tm-hand", () => go(`/talk/${id}/edit`));
+  on("#tm-add", async () => {
+    let d; try { d = talkParse(app.querySelector("#tm-paste").value); } catch (e) { return toast(e.message); }
+    if (has && !confirm("Replace what you have now with this? Your practice history for it resets.")) return;
+    try { await api(`/talks/${id}`, { method: "PATCH", body: { data: d, progress: {} } }); await loadMe(); } catch (e) { return toast(e.message); }
+    toast(`Added ${[d.slides.length && plural(d.slides.length, t.kind === "pitch" ? "part" : "slide"), d.script.length && plural(d.script.length, "script part"), d.qa.length && plural(d.qa.length, "question")].filter(Boolean).join(", ")}.`);
+    go(`/talk/${id}`);
+  });
+});
+
+// Overview + pick what to practice and how.
+route(/^\/talk\/([\w-]+)$/, async (id) => {
+  const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here0) return;
+  const t = R.talk, d = t.data, k = TALK_KINDS[t.kind];
+  if (!d.slides.length && !d.qa.length && !d.script.length && !d.intro) return go(`/talk/${id}/make`);
+  const SK = `sm-talk-opt-${id}`, all = talkItems(t, new Set(Object.keys(TALK_PARTS)), null);
+  const avail = Object.keys(TALK_PARTS).filter((p) => all.some((x) => x.part === p));
+  const O = { parts: avail, style: TALK_DEF_STYLE[t.kind], slides: null, ...store.get(SK, {}) };
+  O.parts = O.parts.filter((p) => avail.includes(p)); if (!O.parts.length) O.parts = avail.slice();
+  const prog = t.progress || {}, rated = (p) => all.filter((x) => x.part === p && prog.r?.[x.id]).length, nailed = (p) => all.filter((x) => x.part === p && prog.r?.[x.id] === "nailed").length;
+  const mySlides = d.slides.map((s, i) => [s, i]).filter(([s]) => s.mine !== false);
+  const draw = () => {
+    const styles = Object.entries(TALK_STYLES).filter(([s]) => s !== "hot" || avail.includes("qa"));
+    if (!styles.some(([s]) => s === O.style)) O.style = styles[0][0];
+    const n = talkItems(t, new Set(O.style === "hot" ? ["qa"] : O.parts), O.slides).length;
+    app.innerHTML = `<div class="stack">${topbar("/")}
+      <div><div class="classtag" style="--sc:${colorVar(t.color)}"><span class="dot"></span>${k.icon} ${esc(k.name)} <button type="button" class="ibtn" id="tv-i" aria-label="What is this?">i</button></div>${talkTag}
+        <h1 style="margin-top:6px">${esc(t.title)}</h1>${t.date ? `<p class="muted" style="margin:0">${esc(t.date)} · <b>${talkWhen(t)}</b></p>` : ""}</div>
+      <div class="card stack"><b>What do you want to practice?</b>
+        <div class="tparts">${avail.map((p) => `<label class="tpart"><input type="checkbox" data-p="${p}" ${O.parts.includes(p) ? "checked" : ""} ${O.style === "hot" ? "disabled" : ""}><span>${TALK_PARTS[p]}</span><small>${nailed(p)}/${all.filter((x) => x.part === p).length} nailed</small></label>`).join("")}</div>
+        ${mySlides.length > 1 && O.style !== "hot" ? `<div><span class="lbl">${t.kind === "pitch" ? "Parts" : "Slides"}</span><div class="ochips hardchips"><button class="ochip ${!O.slides ? "on" : ""}" data-sl="all">All</button>${mySlides.map(([s, i]) => `<button class="ochip ${O.slides?.includes(i) ? "on" : ""}" data-sl="${i}">${t.kind === "pitch" ? esc(s.title || i + 1) : i + 1}</button>`).join("")}</div></div>` : ""}</div>
+      <div class="card stack"><b>How do you like to prepare?</b>
+        <div class="tstyles">${styles.map(([s, [nm, sub]]) => `<button class="tstyle ${O.style === s ? "on" : ""}" data-st="${s}"><b>${nm}</b><small>${sub}</small></button>`).join("")}</div></div>
+      <button class="btn primary block" id="tv-go" ${n ? "" : "disabled"}>${n ? `Start · ${plural(n, "part")}` : "Pick something to practice"}</button>
+      <p class="muted small" style="text-align:center;margin:-4px 0 0">⚡ ${R.xp_today}/${R.cap} XP today from this. ${ME.courses.some((c) => !c.paused && c.plan?.todayLeft > 0) ? "Practice lights your 🔥 streak on days you have no lessons left." : "No lessons waiting today, so practice lights your 🔥 streak."}</p>
+      <div class="tvlinks"><a href="#/talk/${id}/edit">✏️ Edit</a><a href="#/talk/${id}/make">🤖 Redo with AI</a><button class="linkbtn" id="tv-del">🗑️ Delete</button></div></div>`;
+    const save = () => store.set(SK, O);
+    app.querySelector("#tv-i").onclick = () => talkInfoSheet(t.kind);
+    app.querySelectorAll("[data-p]").forEach((b) => (b.onchange = () => { O.parts = avail.filter((p) => app.querySelector(`[data-p="${p}"]`).checked); save(); draw(); }));
+    app.querySelectorAll("[data-sl]").forEach((b) => (b.onclick = () => {
+      const v = b.dataset.sl; if (v === "all") O.slides = null; else { const i = +v, s = new Set(O.slides || []); s.has(i) ? s.delete(i) : s.add(i); O.slides = s.size ? [...s].sort((a, b) => a - b) : null; }
+      save(); draw();
+    }));
+    app.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { O.style = b.dataset.st; save(); draw(); }));
+    app.querySelector("#tv-go").onclick = () => go(`/talk/${id}/go`);
+    app.querySelector("#tv-del").onclick = async () => {
+      if (!confirm(`Delete "${t.title}"? This can't be undone.`)) return;
+      try { await api(`/talks/${id}`, { method: "DELETE" }); await loadMe(); toast("Deleted."); go("/"); } catch (e) { toast(e.message); }
+    };
+  };
+  draw();
+});
+
+// Edit by hand (also how you add a talk without AI).
+route(/^\/talk\/([\w-]+)\/edit$/, async (id) => {
+  const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here0) return;
+  const t = R.talk, D = JSON.parse(JSON.stringify(t.data)), pitch = t.kind === "pitch";
+  if (!D.slides.length && !D.qa.length && !D.script.length) { if (t.kind === "qa") D.qa.push({ q: "", alt: [], a: "", why: "", follow: "", keys: [], tough: false }); else if (t.kind === "script") D.script.push({ label: "Opening", text: "" }); else D.slides.push({ title: pitch ? "Hook" : "", open: "", points: [], close: "", keys: [], mine: true }); }
+  const ta = (k, v, ph, rows = 2) => `<textarea data-f="${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea>`;
+  const inp = (k, v, ph) => `<input data-f="${k}" value="${esc(v)}" placeholder="${esc(ph)}">`;
+  const draw = () => {
+    app.innerHTML = `<div class="stack tedit">${talkHead(`/talk/${id}`, t, "Edit", "Everything is optional. Points go one per line.")}
+      <label class="field">Name${inp("title", t.title, "Name")}</label>
+      <label class="field">Date <span class="muted small">(optional)</span><input type="date" data-f="date" value="${esc(t.date || "")}"></label>
+      ${t.kind !== "qa" ? `<label class="field">First line of your talk${ta("intro", D.intro, "Good morning everyone…")}</label>` : ""}
+      ${t.kind !== "qa" && t.kind !== "script" || D.slides.length ? `<h3>${pitch ? "Parts" : "Slides"}</h3>${D.slides.map((s, i) => `<div class="card stack">
+        <div class="spread"><b>${pitch ? "Part" : "Slide"} ${i + 1}</b><span>${!pitch ? `<label class="small"><input type="checkbox" data-f="slides.${i}.mine" ${s.mine !== false ? "checked" : ""}> I present this</label> ` : ""}<button class="linkbtn" data-del="slides.${i}">Remove</button></span></div>
+        ${inp(`slides.${i}.title`, s.title, pitch ? "Hook / Problem / Ask…" : "Slide title")}
+        ${ta(`slides.${i}.open`, s.open, "Opening line")}
+        ${ta(`slides.${i}.points`, s.points.join("\n"), "Talking points, one per line", 3)}
+        ${ta(`slides.${i}.close`, s.close, "Takeaway or handoff line")}
+        ${inp(`slides.${i}.keys`, s.keys.join(", "), "Must-say numbers or terms, with commas")}</div>`).join("")}
+        <button class="btn block" data-add="slides">+ Add ${pitch ? "part" : "slide"}</button>` : ""}
+      ${t.kind === "script" || D.script.length ? `<h3>Script</h3>${D.script.map((s, i) => `<div class="card stack"><div class="spread"><b>Part ${i + 1}</b><button class="linkbtn" data-del="script.${i}">Remove</button></div>
+        ${inp(`script.${i}.label`, s.label, "Label (like Opening)")}${ta(`script.${i}.text`, s.text, "Exact words, 1 to 3 sentences", 3)}</div>`).join("")}
+        <button class="btn block" data-add="script">+ Add script part</button>` : ""}
+      ${t.kind !== "qa" ? `<label class="field">Last line of your talk${ta("outro", D.outro, "Thank you, any questions?")}</label>` : ""}
+      <h3>Q&A</h3>${D.qa.map((q, i) => `<div class="card stack"><div class="spread"><b>Question ${i + 1}</b><span><label class="small"><input type="checkbox" data-f="qa.${i}.tough" ${q.tough ? "checked" : ""}> Tough</label> <button class="linkbtn" data-del="qa.${i}">Remove</button></span></div>
+        ${ta(`qa.${i}.q`, q.q, "The question")}${ta(`qa.${i}.a`, q.a, "Your answer", 3)}${ta(`qa.${i}.why`, q.why, "Why / proof (optional)")}
+        ${inp(`qa.${i}.follow`, q.follow, "Likely follow-up question (optional)")}${inp(`qa.${i}.keys`, q.keys.join(", "), "Must-say words, with commas")}</div>`).join("")}
+      <button class="btn block" data-add="qa">+ Add question</button>
+      <button class="btn primary block" id="te-save">Save</button></div>`;
+    app.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => { read(); const k = b.dataset.add;
+      D[k].push(k === "qa" ? { q: "", alt: [], a: "", why: "", follow: "", keys: [], tough: false } : k === "script" ? { label: "", text: "" } : { title: "", open: "", points: [], close: "", keys: [], mine: true }); draw(); }));
+    app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { read(); const [k, i] = b.dataset.del.split("."); D[k].splice(+i, 1); draw(); }));
+    app.querySelector("#te-save").onclick = async (e) => {
+      read(); e.target.disabled = true;
+      try { await api(`/talks/${id}`, { method: "PATCH", body: { title: t.title, date: t.date || null, data: D } }); await loadMe(); toast("Saved."); go(`/talk/${id}`); }
+      catch (er) { e.target.disabled = false; toast(er.message); }
+    };
+  };
+  const read = () => app.querySelectorAll("[data-f]").forEach((el) => {
+    const path = el.dataset.f.split("."), v = el.type === "checkbox" ? el.checked : el.value;
+    if (path.length === 1) { if (path[0] === "title" || path[0] === "date") t[path[0]] = v; else D[path[0]] = v; return; }
+    const o = D[path[0]][+path[1]], f = path[2];
+    o[f] = f === "points" ? String(v).split("\n").map((x) => x.trim()).filter(Boolean) : f === "keys" ? String(v).split(",").map((x) => x.trim()).filter(Boolean) : v;
+  });
+  draw();
+});
+
+// Practice: cue only → say it (or type / dictate) → Show answer → Nailed / Partly / Missed.
+route(/^\/talk\/([\w-]+)\/go$/, async (id) => {
+  const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here0) return;
+  const t = R.talk, here = location.hash, O = { parts: Object.keys(TALK_PARTS), style: TALK_DEF_STYLE[t.kind], slides: null, ...store.get(`sm-talk-opt-${id}`, {}) };
+  const style = O.style, hot = style === "hot", run = style === "run";
+  let items = talkItems(t, new Set(hot ? ["qa"] : O.parts), O.slides);
+  if (!items.length) return go(`/talk/${id}`);
+  const prog = { r: {}, ...(t.progress || {}) };
+  if (hot) items = shuffle(items).map((x) => ({ ...x, cue: shuffle([x.cue, ...(x.alts || [])])[0] }));
+  let q = items.slice(), done = 0, typed = "", shown = false, hint = 0, xpT = R.xp_today, said = new Set(), timer = null, t0 = Date.now(), it0 = Date.now(), slow = [], micNote = "";
+  const total = items.length, canMic = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  cleanupFns.push(() => { clearInterval(timer); if (talkRec) try { talkRec.stop(); } catch {} });
+  const send = (ev) => api(`/talks/${id}/practice`, { method: "POST", body: { ev, progress: prog } }).then((r) => {
+    if (!r) return; xpT = r.xp_today;
+    if (r.delta > 0 && ME?.user) ME.user.xp += r.delta;
+    const pill = app.querySelector("#tg-xp"); if (pill) pill.textContent = `⚡ ${xpT}/${r.cap} XP today`;
+    return r;
+  }).catch(() => null);
+  const fmt = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const finish = async () => {
+    clearInterval(timer);
+    const r = await send({ type: "done", items: total });
+    if (location.hash !== here) return;
+    if (r?.streak_lit) { ME.user.streak = (ME.user.streak || 0) + 1; ME.user.last_study_day = todayStr(); }
+    const lessonsLeft = ME.courses.some((c) => !c.paused && c.plan?.todayLeft > 0), cnt = (v) => items.filter((x) => prog.r[x.id] === v).length;
+    app.innerHTML = `<div class="cele"><div class="big-emoji">🎤</div><h2>Nice practice!</h2>
+      <p class="muted" style="margin:0">✅ ${cnt("nailed")} nailed · 🟡 ${cnt("partly")} partly · ❌ ${cnt("missed")} missed${run ? ` · ⏱️ ${fmt(Date.now() - t0)} total` : ""}</p>
+      ${run && slow.length ? `<div class="otip" style="text-align:left">🐢 Took a while: <b>${slow.map(esc).join(", ")}</b>. Aim for about 30 to 40 seconds per slide.</div>` : ""}
+      ${r?.streak_lit ? `<div class="notice ok">🔥 Streak lit! No lessons were waiting today, so practice counted.</div>` : lessonsLeft && ME.user.last_study_day !== todayStr() ? `<p class="muted small">Practice lights your streak only on days with no lessons left. Do today's lesson to keep it going.</p>` : ""}
+      <button class="btn primary block" id="tg-again">Practice again</button><a class="btn block" href="#/talk/${id}">Done</a></div>`;
+    app.querySelector("#tg-again").onclick = () => render();
+  };
+  const draw = () => {
+    if (location.hash !== here) return;
+    if (!q.length) return finish();
+    const x = q[0], ansText = Array.isArray(x.ans) ? x.ans.join(" · ") : x.ans;
+    const keys = (x.keys || []).filter(Boolean), hits = typed.trim() ? keys.map((k2) => said.has(k2) || talkHit(typed, k2)) : null;
+    const match = x.exact && typed.trim() ? Math.round(talkMatch(typed, x.ans) * 100) : null;
+    clearInterval(timer);
+    app.innerHTML = `<div class="stack opq talkgo">
+      <div class="fctop"><a class="btn ghost small" href="#/talk/${id}">✕</a><div class="bar grow"><i style="width:${(done / total) * 100}%"></i></div><span class="muted small">${done}/${total}</span></div>
+      <div class="spread">${hot || run ? `<span class="fcxp" id="tg-clock">${hot ? "⏳ 0:30" : `⏱️ ${fmt(Date.now() - t0)}`}</span>` : "<span></span>"}<span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
+      <div class="card"><span class="pill">${esc(x.where)}</span><p class="opqq">${esc(x.cue)}</p>
+        ${!shown && hint && x.exact ? `<p class="thint">${esc(hintOf(x.ans, hint))}</p>` : ""}</div>
+      ${shown ? `
+        ${match !== null ? `<div class="otip ${match >= 85 ? "ok" : ""}">${match >= 85 ? "✨" : "📝"} About <b>${match}%</b> of the words matched.${match < 85 ? " Mic might've missed some, so trust yourself when you rate it." : ""}</div>` : ""}
+        <div class="card"><div class="lbl">${x.part === "qa" ? "Your answer" : x.exact ? "Exact words" : "Your points"}</div>
+          ${Array.isArray(x.ans) ? `<ul class="opts">${x.ans.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p>${esc(ansText)}</p>`}
+          ${x.why ? `<div class="lbl" style="margin-top:8px">Why</div><p class="small">${esc(x.why)}</p>` : ""}
+          ${keys.length && !x.exact ? `<div class="lbl" style="margin-top:8px">Must say</div><div class="tkeys">${keys.map((k2, i) => `<button class="tkey ${hits?.[i] ? "hit" : ""}" data-key="${i}">${hits?.[i] ? "✓ " : ""}${esc(k2)}</button>`).join("")}</div>
+            ${hits && hits.some((h) => !h) ? `<p class="muted small" style="margin:6px 0 0">Mic might've missed it. Tap one if you said it.</p>` : ""}` : ""}</div>
+        ${x.follow ? `<div class="otip">🙋 They might follow up with: <b>${esc(x.follow)}</b></div>` : ""}
+        <p class="muted small" style="text-align:center">How did you do?</p>
+        <div class="orate"><button class="btn" data-r="missed">❌ Missed it</button><button class="btn" data-r="partly">🟡 Partly</button><button class="btn" data-r="nailed">✅ Nailed it</button></div>`
+      : `<p class="muted small" style="margin:0">${run ? "Say it out loud like it's the real thing." : "Say it out loud. Typing or talking it in is optional, it just helps check you."}</p>
+        ${run ? "" : `<div class="tsay"><textarea id="tg-ans" rows="4" placeholder="Optional: type it, or tap 🎙️ on your keyboard and talk">${esc(typed)}</textarea>
+          ${canMic ? `<button type="button" class="btn small ${talkRec ? "primary" : ""}" id="tg-mic">${talkRec ? "⏹️ Stop" : "🎤 Tap to speak"}</button>` : ""}</div>${micNote ? `<p class="muted small" style="margin:0">${esc(micNote)}</p>` : ""}`}
+        ${x.exact && !run ? `<button class="btn ghost small" id="tg-hint">💡 ${hint ? "More hint" : "Hint"}</button>` : ""}
+        <button class="btn primary block" id="tg-show">${run ? "Done, show me" : "Show answer"}</button>`}
+    </div>`;
+    const clk = app.querySelector("#tg-clock");
+    if (hot && !shown) { const end = it0 + 30000; timer = setInterval(() => { const l = end - Date.now(); if (!clk.isConnected) return clearInterval(timer); clk.textContent = l > 0 ? `⏳ 0:${String(Math.ceil(l / 1000)).padStart(2, "0")}` : "⏳ Time! Wrap it up"; clk.classList.toggle("warn", l <= 5000); }, 250); }
+    if (run) timer = setInterval(() => { if (!clk.isConnected) return clearInterval(timer); clk.textContent = `⏱️ ${fmt(Date.now() - t0)}`; }, 500);
+    const ta = app.querySelector("#tg-ans");
+    if (ta) ta.oninput = () => (typed = ta.value);
+    const mic = app.querySelector("#tg-mic");
+    if (mic) mic.onclick = () => {
+      micNote = "";
+      if (talkRec) { try { talkRec.stop(); } catch {} talkRec = null; return draw(); }
+      const r = talkMic(ta, (v, note) => { typed = v; if (note === "stop") { if (mic.isConnected) { mic.textContent = "🎤 Tap to speak"; mic.classList.remove("primary"); } } else if (note) { micNote = note; draw(); } });
+      if (!r) { micNote = "The mic doesn't work here. Use the 🎙️ on your keyboard instead."; return draw(); }
+      mic.textContent = "⏹️ Stop"; mic.classList.add("primary");
+    };
+    const hb = app.querySelector("#tg-hint"); if (hb) hb.onclick = () => { hint = Math.min(2, hint + 1); draw(); };
+    app.querySelector("#tg-show")?.addEventListener("click", () => { if (talkRec) try { talkRec.stop(); } catch {} talkRec = null; if (run && Date.now() - it0 > 50000) slow.push(x.where); shown = true; draw(); });
+    app.querySelectorAll("[data-key]").forEach((b) => (b.onclick = () => { const k2 = keys[+b.dataset.key]; said.has(k2) ? said.delete(k2) : said.add(k2); draw(); }));
+    app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
+      const r = b.dataset.r; prog.r[x.id] = r; send({ type: "rate", id: x.id, rate: r });
+      q.shift();
+      if (r === "missed" && !run && q.length) q.splice(Math.min(q.length, Math.max(2, Math.round(q.length * 0.25))), 0, x); else done++;
+      typed = ""; shown = false; hint = 0; said = new Set(); micNote = ""; it0 = Date.now(); draw(); scrollTo(0, 0);
+    }));
+  };
+  draw();
+});
+
 window.addEventListener("online", flushOutbox);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && ME && (location.hash === "" || location.hash === "#/")) loadMe().then(render).catch(() => {});

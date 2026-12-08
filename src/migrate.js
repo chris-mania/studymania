@@ -1,6 +1,6 @@
 // Sets up / upgrades the database automatically the first time the app runs,
 // so nobody has to run database commands by hand. Safe to run again and again.
-const VERSION = 26;
+const VERSION = 27;
 const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS users (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL UNIQUE,\n  username TEXT,                         \n  name TEXT,\n  pass_hash TEXT NOT NULL,\n  salt TEXT NOT NULL,\n  tz TEXT DEFAULT 'America/New_York',\n  remind_hour INTEGER DEFAULT 18,\n  daily_goal INTEGER DEFAULT 2,          \n  xp INTEGER DEFAULT 0,\n  streak INTEGER DEFAULT 0,\n  best_streak INTEGER DEFAULT 0,\n  last_study_day TEXT,                   \n  freezes INTEGER DEFAULT 0,             \n  lb_hidden INTEGER DEFAULT 0,           \n  last_nudge_day TEXT,\n  nudges_today INTEGER DEFAULT 0,                   \n  \n  sec_q1 TEXT, sec_a1 TEXT, sec_q2 TEXT, sec_a2 TEXT, sec_salt TEXT,\n  recover_fails INTEGER DEFAULT 0,\n  recover_lock_until INTEGER DEFAULT 0,\n  \n  reset_hash TEXT, reset_expires INTEGER DEFAULT 0,\n  created_at TEXT DEFAULT (datetime('now'))\n)",
  "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)",
@@ -33,6 +33,8 @@ const SCHEMA = [
  "CREATE TABLE IF NOT EXISTS app_state (k TEXT PRIMARY KEY, v TEXT)",
  "CREATE TABLE IF NOT EXISTS shared_sets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, course_id TEXT NOT NULL UNIQUE, title TEXT, school TEXT, teacher TEXT, exam TEXT, data TEXT, words INTEGER DEFAULT 0, n_questions INTEGER DEFAULT 0, has_imp INTEGER DEFAULT 0, has_open INTEGER DEFAULT 0, inc_imp INTEGER DEFAULT 0, inc_open INTEGER DEFAULT 0, search TEXT, version INTEGER DEFAULT 1, copies INTEGER DEFAULT 0, reports INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER)",
  "CREATE TABLE IF NOT EXISTS shared_reports (set_id TEXT NOT NULL, user_id TEXT NOT NULL, reason TEXT, created_at INTEGER, PRIMARY KEY (set_id, user_id))",
+ "CREATE TABLE IF NOT EXISTS talks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT, kind TEXT, date TEXT, color INTEGER DEFAULT 0, data TEXT, progress TEXT, xp_rec TEXT, created_at INTEGER, updated_at INTEGER)",
+ "CREATE INDEX IF NOT EXISTS idx_talks_user ON talks(user_id)",
  "CREATE TABLE IF NOT EXISTS flashcards (user_id TEXT NOT NULL, course_id TEXT NOT NULL, state TEXT, state_ts INTEGER DEFAULT 0, rec TEXT, PRIMARY KEY (user_id, course_id))"
 ];
 // Columns added after the first release. Each one is skipped if it already exists.
