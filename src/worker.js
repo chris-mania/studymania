@@ -213,7 +213,12 @@ async function api(req, env, url) {
 
   // Hourly ping from the little reminders Worker. Safe to call any time:
   // each person gets at most one reminder a day, only at their chosen hour.
-  if (path === "/cron") { await sendReminders(env); return json({ ok: true }); }
+  if (path === "/cron") {
+    // Remember when reminders last ran and what pinged it (Settings shows it, so a missing 15-minute timer is easy to spot).
+    const from = new URL(req.url).searchParams.get("from") === "cf" ? "cf" : "gh";
+    await env.DB.prepare("INSERT OR REPLACE INTO app_state (k, v) VALUES ('cron_last', ?), ('cron_src', ?)").bind(String(Date.now()), from).run();
+    await sendReminders(env); return json({ ok: true });
+  }
 
   if (path === "/config" && method === "GET") return json({ email_reset: !!env.RESEND_API_KEY, push: !!env.VAPID_PUBLIC_KEY });
 
@@ -349,7 +354,8 @@ async function api(req, env, url) {
   if (path === "/me" && method === "GET") {
     const courses = await courseSummaries(env, user.id, day), up = await sharedUpdates(env, courses);
     for (const c of courses) { const s = c.shared_from && up[c.shared_from]; if (s && !s.hidden && s.version > (c.shared_ver || 0)) c.shared_update = { by: s.owner, version: s.version }; }
-    return json({ user: publicUser(user, day), courses, today: await today(env, user.id, day) });
+    const st = (await env.DB.prepare("SELECT k, v FROM app_state WHERE k IN ('cron_last', 'cron_src')").all()).results, sv = Object.fromEntries(st.map((r) => [r.k, r.v]));
+    return json({ user: publicUser(user, day), courses, today: await today(env, user.id, day), cron: sv.cron_last ? { last: +sv.cron_last, src: sv.cron_src } : null });
   }
   if (path === "/me" && method === "PATCH") {
     const b = await readBody(req);

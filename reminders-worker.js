@@ -4,8 +4,8 @@
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
-      fetch("https://studymania.app/api/cron", { method: "POST" })
-        .catch(() => fetch("https://studymania.pages.dev/api/cron", { method: "POST" }))
+      fetch("https://studymania.app/api/cron?from=cf", { method: "POST" })
+        .catch(() => fetch("https://studymania.pages.dev/api/cron?from=cf", { method: "POST" }))
     );
   },
   async fetch() {
