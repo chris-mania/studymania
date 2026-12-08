@@ -1591,3 +1591,12 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 /* Pause daily lessons (class page) */
 .pauserow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:10px}
 .pauserow .btn{flex:none}.pauserow.on{border-top:0;background:var(--accent-soft);border-radius:12px;padding:10px 12px}
+/* ⭐ Important */
+.imptag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:none;color:#7a5a00;background:var(--gold);border-radius:20px;padding:2px 8px;vertical-align:middle;margin-left:2px}
+.termhead .imptag{margin:0 0 6px}
+.o-imp .no-icon{background:rgba(242,201,76,.16)}
+.impsum{display:flex;flex-wrap:wrap;gap:6px}.impsum span{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px}
+.impgo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.impbtn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--fg);font:inherit;text-decoration:none;cursor:pointer}
+.impbtn i{font-style:normal;font-size:20px}.impbtn b{font-size:15px}.impbtn span{font-size:12.5px;color:var(--muted);line-height:1.35}
+.wrow .linkbtn{margin-left:auto;flex:none;font-size:13px}

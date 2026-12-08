@@ -58,7 +58,7 @@ function addContent(c, cards, questions, day) {
   const have = new Set(c.cards.map((k) => k.term.toLowerCase()));
   let skipped = 0;
   const nc = (Array.isArray(cards) ? cards : []).map(cleanCard).filter(Boolean)
-    .filter((k) => { const t = k.term.toLowerCase(); if (have.has(t)) { skipped++; return false; } have.add(t); return true; })
+    .filter((k) => { const t = k.term.toLowerCase(); if (have.has(t)) { skipped++; if (k.important) { const o = c.cards.find((x) => x.term.toLowerCase() === t); if (o) o.important = 1; } return false; } have.add(t); return true; })
     .slice(0, Math.max(0, 800 - c.cards.length)).map((k) => ({ ...k, id: uid(), added_day: day }));
   const nq = (Array.isArray(questions) ? questions : []).map(cleanQuestion).filter(Boolean).map((q) => ({ ...q, id: uid(), added_day: day }));
   c.cards.push(...nc); c.questions.push(...nq);
@@ -95,12 +95,13 @@ export async function localApi(path, method, body, day) {
     }
     if (!sub && method === "PATCH") { Object.assign(c, planFields(b, c)); if (b.name) c.name = String(b.name).slice(0, 80); save(d); return { ok: true }; }
     if (sub === "/finish" && method === "POST") { c.archived = b.on ? 1 : 0; save(d); return { ok: true }; }
+    if (sub === "/important" && method === "POST") { const ids = new Set((b.ids || []).map(String)); c.cards.forEach((k) => { if (ids.has(k.id)) k.important = b.on === false ? 0 : 1; }); save(d); return { ok: true, marked: ids.size }; }
     if (sub === "/pause" && method === "POST") { c.paused = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (!sub && method === "DELETE") { d.courses = d.courses.filter((x) => x !== c); save(d); return { ok: true }; }
     if (sub === "/cards" && method === "POST") { const r = addContent(c, b.cards, b.questions, day); save(d); return r; }
     if (sub === "/update-cards" && method === "POST") {
       let n = 0;
-      for (const raw of b.cards || []) { const k = c.cards.find((x) => x.id === String(raw.id)), cc = cleanCard(raw); if (k && cc) { const { topic, added_day } = k; Object.assign(k, cc, { topic, added_day }); n++; } }
+      for (const raw of b.cards || []) { const k = c.cards.find((x) => x.id === String(raw.id)), cc = cleanCard(raw); if (k && cc) { const { topic, added_day, important } = k; Object.assign(k, cc, { topic, added_day, important: important || 0 }); n++; } }
       save(d); return { ok: true, updated: n };
     }
     if (sub === "/delete-cards" && method === "POST") {

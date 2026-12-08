@@ -342,6 +342,7 @@ export function summarize(course, cards, progress, today) {
     review_days: course.review_days ?? 3, finish_by: course.finish_by || null, as_you_go: course.as_you_go ? 1 : 0, keep_up_days: course.keep_up_days ?? 3,
     missed: mergeMissed(course.missed, [], []).filter((id) => cards.some((k) => k.id === id)).length,
     more_total: course.more_total ?? null, more_have: course.more_have ?? null, more_every: course.more_every || null, more_share: course.more_share ?? null, notes_done: course.notes_done ? 1 : 0,
+    important: cards.filter((k) => k.important).length,
     archived: course.archived ? 1 : 0, paused: course.paused && !course.archived ? 1 : 0,
     total: cards.length, learned, due: course.archived ? 0 : due, retest: course.archived ? 0 : retest, strong, tricky, know, lessons: lessons.length, plan: p,
     next: course.archived ? null : (() => { const l = lessons.find((x) => !x.cards.every((c) => progress[c.id]?.learned_at)); return l ? { n: l.n, topic: l.topic, words: l.cards.length } : null; })(),
@@ -370,6 +371,7 @@ export function cleanCard(c) {
     hook: str(c.hook, 400), example: str(c.example, 700), answer: str(c.answer, 500) || simple,
     traps: arr(c.traps, 3, 500), confuse: str(c.confuse, 400), related: arr(c.related, 6, 100),
     formula: str(c.formula, 240), question: str(c.question, 300), scenario: str(c.scenario, 500),
+    important: c.important ? 1 : 0, // ⭐ marked important (e.g. from the teacher's review session)
     // "pair" card: 2-3 small look-alike terms learned together
     parts: Array.isArray(c.parts) ? c.parts.filter((p) => p && p.term).slice(0, 3).map((p) => ({ term: str(p.term, 100), simple: str(p.simple || p.definition, 300), example: str(p.example, 400), scenario: str(p.scenario, 400) })) : [],
   };
@@ -388,7 +390,7 @@ export function cleanQuestion(q) {
     if (answer < 0) answer = choices.findIndex((c) => c.toLowerCase().includes(a) || a.includes(c.toLowerCase()));
   }
   if (answer < 0 || answer >= choices.length) return null;
-  return { topic: str(q.topic, 80) || "General", q: text, choices, answer, why: str(q.why, 500) };
+  return { topic: str(q.topic, 80) || "General", q: text, choices, answer, why: str(q.why, 500), important: q.important ? 1 : 0 };
 }
 
 // ---------- Flashcard XP (same rules on the server and in guest mode) ----------

@@ -19,6 +19,7 @@ export function blocks(course, cards, opts) {
   const out = [{ t: "title", text: opts.layout === "page" ? "Cheat Sheet" : "Study Guide" },
     { t: "meta", text: [course.name, course.exam_date ? "Exam " + new Date(course.exam_date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" - ") }];
   let list = cards.filter((k) => opts.pick.has(k.id));
+  if (list.some((k) => k.important)) out.push({ t: "meta", text: "* = important (marked from your teacher's review)" });
   if (opts.order === "az") list = list.slice().sort((a, b) => a.term.localeCompare(b.term));
   const page = opts.layout === "page";
   const defs = (k, simple, book) => {
@@ -30,10 +31,11 @@ export function blocks(course, cards, opts) {
     return a;
   };
   let topic = null;
-  for (const k of list) {
+  for (let k of list) {
     const tp = k.topic || "General";
     if (opts.order !== "az" && tp !== topic) { topic = tp; out.push({ t: "h2", text: tp }); }
     const parts = Array.isArray(k.parts) && k.parts.length ? k.parts.filter((p) => p.term) : null;
+    if (k.important && !String(k.term).endsWith(" *")) k = { ...k, term: k.term + " *" };
     if (parts) {
       if (page) { out.push({ t: "p", runs: [{ b: 1, x: k.term + ": " }, { x: parts.map((p) => p.term + " = " + (p.simple || "") + (opts.ex && p.example ? " (Ex: " + p.example + ")" : "")).join("; ") }] }); continue; }
       out.push({ t: "li", l: 0, runs: [{ b: 1, x: k.term }] });

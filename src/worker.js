@@ -122,21 +122,23 @@ async function insertContent(env, courseId, userId, rawCards, rawQuestions, day)
   // Skip words this subject already has (overlapping slides pasted twice).
   const have = new Set((await env.DB.prepare("SELECT lower(term) AS t FROM cards WHERE course_id = ?").bind(courseId).all()).results.map((r) => r.t));
   let skipped = 0;
+  const markOld = []; // an "important" word that's already in the set: mark the existing one instead of adding a copy
   const cards = (Array.isArray(rawCards) ? rawCards : []).map((r) => keepDay(r, cleanCard(r))).filter(Boolean)
-    .filter((c) => { const k = c.term.toLowerCase(); if (have.has(k)) { skipped++; return false; } have.add(k); return true; })
+    .filter((c) => { const k = c.term.toLowerCase(); if (have.has(k)) { skipped++; if (c.important) markOld.push(k); return false; } have.add(k); return true; })
     .slice(0, Math.max(0, room));
   const qs = (Array.isArray(rawQuestions) ? rawQuestions : []).map((r) => keepDay(r, cleanQuestion(r))).filter(Boolean).slice(0, 400);
   const cardStmt = env.DB.prepare(
-    `INSERT INTO cards (id, course_id, user_id, ord, added_day, topic, term, full, definition, simple, hook, example, answer, traps, confuse, related, formula, question, parts, scenario)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    `INSERT INTO cards (id, course_id, user_id, ord, added_day, topic, term, full, definition, simple, hook, example, answer, traps, confuse, related, formula, question, parts, scenario, important)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const qStart = await env.DB.prepare("SELECT COALESCE(MAX(ord), -1) + 1 AS n FROM questions WHERE course_id = ?").bind(courseId).first();
-  const qStmt = env.DB.prepare("INSERT INTO questions (id, course_id, user_id, ord, added_day, topic, q, choices, answer, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const qStmt = env.DB.prepare("INSERT INTO questions (id, course_id, user_id, ord, added_day, topic, q, choices, answer, why, important) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const ids = [];
   const stmts = cards.map((c, i) => {
     const id = crypto.randomUUID(); ids.push(id);
     return cardStmt.bind(id, courseId, userId, start.n + i, c.added_day || day, c.topic, c.term, c.full, c.definition, c.simple, c.hook, c.example,
-      c.answer, JSON.stringify(c.traps), c.confuse, JSON.stringify(c.related), c.formula, c.question, c.parts?.length ? JSON.stringify(c.parts) : null, c.scenario || null);
-  }).concat(qs.map((q, i) => qStmt.bind(crypto.randomUUID(), courseId, userId, qStart.n + i, q.added_day || day, q.topic, q.q, JSON.stringify(q.choices), q.answer, q.why)));
+      c.answer, JSON.stringify(c.traps), c.confuse, JSON.stringify(c.related), c.formula, c.question, c.parts?.length ? JSON.stringify(c.parts) : null, c.scenario || null, c.important ? 1 : 0);
+  }).concat(qs.map((q, i) => qStmt.bind(crypto.randomUUID(), courseId, userId, qStart.n + i, q.added_day || day, q.topic, q.q, JSON.stringify(q.choices), q.answer, q.why, q.important ? 1 : 0)))
+    .concat(markOld.map((t) => env.DB.prepare("UPDATE cards SET important = 1 WHERE course_id = ? AND lower(term) = ?").bind(courseId, t)));
   await runBatch(env, stmts);
   return { added: cards.length, skipped, questions: qs.length, ids };
 }
@@ -145,7 +147,7 @@ const ownCourse = (env, id, userId) => env.DB.prepare("SELECT * FROM courses WHE
 
 async function courseSummaries(env, userId, day) {
   const courses = (await env.DB.prepare("SELECT * FROM courses WHERE user_id = ? ORDER BY COALESCE(exam_date, finish_by, '9999'), created_at").bind(userId).all()).results;
-  const cards = (await env.DB.prepare("SELECT id, course_id, topic, added_day FROM cards WHERE user_id = ? ORDER BY course_id, ord").bind(userId).all()).results;
+  const cards = (await env.DB.prepare("SELECT id, course_id, topic, added_day, important FROM cards WHERE user_id = ? ORDER BY course_id, ord").bind(userId).all()).results;
   const prog = (await env.DB.prepare("SELECT card_id, box, due, learned_at, right_count, wrong_count, last_seen, hist FROM progress WHERE user_id = ?").bind(userId).all()).results;
   const progress = Object.fromEntries(prog.map((p) => [p.card_id, p]));
   return courses.map((c) => summarize(c, cards.filter((k) => k.course_id === c.id), progress, day));
@@ -435,7 +437,7 @@ async function api(req, env, url) {
     if (!sub && method === "GET") {
       const cards = (await env.DB.prepare("SELECT * FROM cards WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
         .map((c) => ({ ...c, traps: JSON.parse(c.traps || "[]"), related: JSON.parse(c.related || "[]"), parts: JSON.parse(c.parts || "[]") }));
-      const questions = (await env.DB.prepare("SELECT id, topic, q, choices, answer, why, added_day FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
+      const questions = (await env.DB.prepare("SELECT id, topic, q, choices, answer, why, added_day, important FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
         .map((q) => ({ ...q, choices: JSON.parse(q.choices || "[]") }));
       const prog = (await env.DB.prepare("SELECT card_id, box, due, learned_at, right_count, wrong_count, last_seen, hist FROM progress WHERE course_id = ?").bind(course.id).all()).results;
       const exams = (await env.DB.prepare("SELECT day, score, total FROM exams WHERE course_id = ? ORDER BY day DESC, rowid DESC LIMIT 10").bind(course.id).all()).results;
@@ -447,6 +449,12 @@ async function api(req, env, url) {
         .bind(str(b.name, 80) || course.name, p.exam_date, p.review_days, p.finish_by, p.as_you_go, p.keep_up_days,
           b.color !== undefined ? (parseInt(b.color, 10) || 0) % 8 : course.color, p.more_total, p.more_have, p.more_every, p.more_share, p.notes_done, course.id).run();
       return json({ ok: true });
+    }
+    if (sub === "/important" && method === "POST") {
+      // ⭐ mark (or unmark) existing words as important. Only changes the flag: progress and everything else stay.
+      const b = await readBody(req), ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 1000);
+      await runBatch(env, ids.map((cid) => env.DB.prepare("UPDATE cards SET important = ? WHERE id = ? AND course_id = ?").bind(b.on === false ? 0 : 1, cid, course.id)));
+      return json({ ok: true, marked: ids.length });
     }
     if (sub === "/pause" && method === "POST") {
       // Pause daily lessons for this class (it still has flashcards, games, review). Never protects the streak.
