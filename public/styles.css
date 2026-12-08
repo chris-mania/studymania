@@ -1652,3 +1652,10 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 #tg-clock.warn{color:var(--bad);font-weight:800}
 .tedit textarea,.tedit input:not([type=checkbox]){width:100%}
 .talkgo .lbl,.talkex+.lbl,.sheet .lbl{font:700 12px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.tlines{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:16.5px;line-height:1.45}
+.tlines .gap{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.02em}
+.tlines.letters{font-family:ui-monospace,Menlo,monospace;font-size:17px;letter-spacing:.12em;font-weight:700}
+.lsteps{display:flex;align-items:center;gap:4px;font-size:13px}
+.lsteps i{width:20px;height:20px;border-radius:50%;display:grid;place-content:center;font-style:normal;font-size:11px;font-weight:800;background:var(--line);color:var(--muted)}
+.lsteps i.done{background:var(--good);color:#fff}.lsteps i.on{background:var(--accent);color:#fff}
+.lsteps b{margin-left:4px}

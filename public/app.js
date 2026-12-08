@@ -4706,7 +4706,7 @@ const TALK_INFO = {
     ex: `<b>Hook</b>: "Every semester, 40% of students cram the night before."<br><b>Problem</b>: cramming doesn't stick<br><b>Ask</b>: "We're asking for $5,000 to launch at 3 schools."` },
 };
 const TALK_STYLES = {
-  word: ["📜 Word for word", "Memorize it exactly. Tap for hints when stuck."],
+  word: ["📜 Word for word", "Learn it piece by piece, then say it from memory."],
   keys: ["🎯 Key points", "Say the main ideas in your own words."],
   run: ["⏱️ Run-through", "Start to finish out loud, with a timer."],
   hot: ["🔥 Q&A hot seat", "Random questions, 30 seconds each, plus follow-ups."],
@@ -4966,6 +4966,110 @@ route(/^\/talk\/([\w-]+)\/edit$/, async (id) => {
 });
 
 // Practice: cue only → say it (or type / dictate) → Show answer → Nailed / Partly / Missed.
+// Word-for-word: teach it first, then memorize. Each line goes Read it → Fill the gaps → First letters → From memory.
+// New lines come in one at a time and the steps take turns between lines, so you leave a line and come back to it.
+// At the end there's one run-through of everything in order.
+const LEARN_STEPS = ["Read it", "Fill the gaps", "First letters", "From memory"];
+function talkChunks(ans) {
+  if (Array.isArray(ans)) return ans.slice();
+  const out = [];
+  for (const piece of String(ans).split(/(?<=[,.;:!?—–])\s+/)) {
+    const ws = piece.split(/\s+/).filter(Boolean), n = Math.ceil(ws.length / 6), per = Math.ceil(ws.length / n);
+    for (let i = 0; i < ws.length; i += per) out.push(ws.slice(i, i + per).join(" "));
+  }
+  return out.filter(Boolean);
+}
+const talkBlank = (c) => c.split(/\s+/).map((w) => w.replace(/^([^a-z0-9]*[a-z0-9])([a-z0-9'’]*)/i, (_, a, b) => a + "_".repeat(Math.min(b.length, 5)))).join(" ");
+const talkLetters = (c) => c.split(/\s+/).map((w) => w.replace(/^([^a-z0-9]*[a-z0-9])[a-z0-9'’]*/i, "$1")).join(" ");
+function talkLearn(id, t, R, items, prog) {
+  const here = location.hash, canMic = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  prog.lv = prog.lv || {};
+  // Picks up where you left off: learned lines start with a from-memory check, half-learned ones one step back.
+  const st = {}, flip = {};
+  for (const x of items) { const lv = prog.lv[x.id]; st[x.id] = lv >= 4 ? 3 : lv ? Math.max(0, lv - 1) : 0; }
+  const pending = items.slice(), active = [], learned = new Set(), shaky = new Set();
+  let cur = null, shown = false, typed = "", micNote = "", final = null, xpT = R.xp_today;
+  cleanupFns.push(() => { if (talkRec) try { talkRec.stop(); } catch {} });
+  const send = (ev) => api(`/talks/${id}/practice`, { method: "POST", body: { ev, progress: prog } }).then((r) => {
+    if (!r) return; xpT = r.xp_today; if (r.delta > 0 && ME?.user) ME.user.xp += r.delta;
+    const pill = app.querySelector("#tg-xp"); if (pill) pill.textContent = `⚡ ${xpT}/${r.cap} XP today`; return r;
+  }).catch(() => null);
+  const pick = () => {
+    // Bring in a new line when there's nothing to work on, or every line in play is past "Fill the gaps".
+    if (pending.length && (!active.length || (active.length < 3 && active.every((x) => st[x.id] >= 2)))) active.unshift(pending.shift());
+    if (!active.length) return null;
+    if (active.length > 1 && active[0] === cur) active.push(active.shift());
+    return active[0];
+  };
+  const finish = async () => {
+    const r = await send({ type: "done", items: items.length });
+    if (location.hash !== here) return;
+    if (r?.streak_lit) { ME.user.streak = (ME.user.streak || 0) + 1; ME.user.last_study_day = todayStr(); }
+    const lessonsLeft = ME.courses.some((c) => !c.paused && c.plan?.todayLeft > 0), weak = items.filter((x) => shaky.has(x.id));
+    app.innerHTML = `<div class="cele"><div class="big-emoji">🎤</div><h2>${weak.length ? "Almost there!" : "You've got it memorized!"}</h2>
+      <p class="muted" style="margin:0">${plural(items.length, "line")} learned word for word.</p>
+      ${weak.length ? `<div class="otip" style="text-align:left">🔁 Go over these again later: <b>${weak.map((x) => esc(`${x.where} (${x.cue.toLowerCase()})`)).join(", ")}</b>. Coming back after a break is what makes it stick.</div>` : `<p class="muted small">Tip: run it once more tonight and once tomorrow. That's what locks it in.</p>`}
+      ${r?.streak_lit ? `<div class="notice ok">🔥 Streak lit! No lessons were waiting today, so practice counted.</div>` : lessonsLeft && ME.user.last_study_day !== todayStr() ? `<p class="muted small">Practice lights your streak only on days with no lessons left. Do today's lesson to keep it going.</p>` : ""}
+      <button class="btn primary block" id="tg-again">Practice again</button><a class="btn block" href="#/talk/${id}">Done</a></div>`;
+    app.querySelector("#tg-again").onclick = () => render();
+  };
+  const draw = () => {
+    if (location.hash !== here) return;
+    if (!final && !shown) cur = pick();
+    if (!cur && !final) { if (items.length < 2) return finish(); final = items.slice(); }
+    if (final && !final.length) return finish();
+    const x = final ? final[0] : cur, s = final ? 3 : st[x.id], ch = talkChunks(x.ans);
+    const stepsDone = items.reduce((a, y) => a + (learned.has(y.id) ? 4 : st[y.id]), 0), pct = final ? 100 - (final.length / items.length) * 10 : (stepsDone / (items.length * 4)) * 90;
+    const body = s === 0 ? `<div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div>`
+      : s === 1 ? `<div class="tlines">${ch.map((c, i) => `<div class="${(i + (flip[x.id] || 0)) % 2 ? "gap" : ""}">${esc((i + (flip[x.id] || 0)) % 2 ? talkBlank(c) : c)}</div>`).join("")}</div>`
+      : s === 2 ? `<div class="tlines letters">${ch.map((c) => `<div>${esc(talkLetters(c))}</div>`).join("")}</div>` : "";
+    const tip = final ? "Final run: say each one from memory, in order, like the real thing."
+      : s === 0 ? `New line. Read it out loud <b>2 times</b>, slowly, one piece at a time.`
+      : s === 1 ? "Say the whole thing out loud, filling in the blank parts."
+      : s === 2 ? "Only the first letter of each word. Say the whole thing."
+      : "No help this time. Say it from memory.";
+    const match = shown && s === 3 && typed.trim() ? Math.round(talkMatch(typed, x.ans) * 100) : null;
+    app.innerHTML = `<div class="stack opq talkgo">
+      <div class="fctop"><a class="btn ghost small" href="#/talk/${id}">✕</a><div class="bar grow"><i style="width:${pct}%"></i></div></div>
+      <div class="spread"><span class="lsteps">${final ? `<b>Final run · ${items.length - final.length + 1}/${items.length}</b>` : LEARN_STEPS.map((n, i) => `<i class="${i < s ? "done" : i === s ? "on" : ""}">${i + 1}</i>`).join("") + `<b>${LEARN_STEPS[s]}</b>`}</span><span class="fcxp" id="tg-xp">⚡ ${xpT}/${R.cap} XP today</span></div>
+      <div class="card"><span class="pill">${esc(x.where)}</span><p class="opqq">${esc(x.cue)}</p>${shown ? "" : body}</div>
+      ${shown ? `${match !== null ? `<div class="otip ${match >= 85 ? "ok" : ""}">${match >= 85 ? "✨" : "📝"} About <b>${match}%</b> of the words matched.${match < 85 ? " Mic might've missed some, so trust yourself when you rate it." : ""}</div>` : ""}
+        <div class="card"><div class="lbl">Exact words</div><div class="tlines">${ch.map((c) => `<div>${esc(c)}</div>`).join("")}</div></div>
+        <p class="muted small" style="text-align:center">How did you do?</p>
+        <div class="orate"><button class="btn" data-r="missed">❌ Missed it</button><button class="btn" data-r="partly">🟡 Partly</button><button class="btn" data-r="nailed">✅ Nailed it</button></div>`
+      : `<p class="muted small" style="margin:0">${tip}</p>
+        ${s === 3 ? `<div class="tsay"><textarea id="tg-ans" rows="3" placeholder="Optional: type it, or tap 🎙️ on your keyboard and talk">${esc(typed)}</textarea>
+          ${canMic ? `<button type="button" class="btn small" id="tg-mic">🎤 Tap to speak</button>` : ""}</div>${micNote ? `<p class="muted small" style="margin:0">${esc(micNote)}</p>` : ""}` : ""}
+        <button class="btn primary block" id="tg-show">${s === 0 ? "I read it out loud ✓" : "Check it"}</button>`}
+    </div>`;
+    const ta = app.querySelector("#tg-ans"); if (ta) ta.oninput = () => (typed = ta.value);
+    const mic = app.querySelector("#tg-mic");
+    if (mic) mic.onclick = () => {
+      if (talkRec) { try { talkRec.stop(); } catch {} talkRec = null; mic.textContent = "🎤 Tap to speak"; mic.classList.remove("primary"); return; }
+      const r = talkMic(ta, (v, note) => { typed = v; if (note === "stop") { if (mic.isConnected) { mic.textContent = "🎤 Tap to speak"; mic.classList.remove("primary"); } } else if (note) { micNote = note; draw(); } });
+      if (!r) { micNote = "The mic doesn't work here. Use the 🎙️ on your keyboard instead."; return draw(); }
+      mic.textContent = "⏹️ Stop"; mic.classList.add("primary");
+    };
+    app.querySelector("#tg-show")?.addEventListener("click", () => {
+      if (talkRec) try { talkRec.stop(); } catch {} talkRec = null;
+      if (s === 0) { st[x.id] = 1; prog.lv[x.id] = Math.max(prog.lv[x.id] || 0, 1); active.push(active.shift()); draw(); return scrollTo(0, 0); }
+      shown = true; draw();
+    });
+    app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => {
+      const r = b.dataset.r; prog.r[x.id] = r;
+      if (final) { final.shift(); if (r !== "nailed") { shaky.add(x.id); prog.lv[x.id] = Math.min(prog.lv[x.id] || 0, 3); } }
+      else {
+        if (r === "nailed") st[x.id]++; else if (r === "missed") { st[x.id] = Math.max(s === 3 ? 1 : 0, s - 1); shaky.add(x.id); } else flip[x.id] = (flip[x.id] || 0) + 1;
+        if (st[x.id] >= 4) { learned.add(x.id); active.splice(active.indexOf(x), 1); }
+        else active.push(active.shift());
+        prog.lv[x.id] = Math.max(st[x.id], learned.has(x.id) ? 4 : 0);
+      }
+      send({ type: "rate", id: x.id, rate: r });
+      shown = false; typed = ""; micNote = ""; draw(); scrollTo(0, 0);
+    }));
+  };
+  draw();
+}
 route(/^\/talk\/([\w-]+)\/go$/, async (id) => {
   const here0 = location.hash; let R; try { R = await talkLoad(id); } catch (e) { toast(e.message); return go("/"); }
   if (location.hash !== here0) return;
@@ -4974,6 +5078,7 @@ route(/^\/talk\/([\w-]+)\/go$/, async (id) => {
   let items = talkItems(t, new Set(hot ? ["qa"] : O.parts), O.slides);
   if (!items.length) return go(`/talk/${id}`);
   const prog = { r: {}, ...(t.progress || {}) };
+  if (style === "word") return talkLearn(id, t, R, items, prog);
   if (hot) items = shuffle(items).map((x) => ({ ...x, cue: shuffle([x.cue, ...(x.alts || [])])[0] }));
   let q = items.slice(), done = 0, typed = "", shown = false, hint = 0, xpT = R.xp_today, said = new Set(), timer = null, t0 = Date.now(), it0 = Date.now(), slow = [], micNote = "";
   const total = items.length, canMic = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
