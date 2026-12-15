@@ -16,7 +16,7 @@ export const LIBRARY_TABLES_DELETE = (uid) => [
 
 async function snapshot(env, course, inc) {
   const cards = (await env.DB.prepare("SELECT * FROM cards WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results;
-  const qs = (await env.DB.prepare("SELECT topic, q, choices, answer, why, important FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results;
+  const qs = (await env.DB.prepare("SELECT topic, q, choices, answer, why, important, batch FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results;
   const fc = await env.DB.prepare("SELECT open FROM flashcards WHERE user_id = ? AND course_id = ?").bind(course.user_id, course.id).first();
   const J = (s, d) => { try { return JSON.parse(s || "null") ?? d; } catch { return d; } };
   const outCards = cards.map((c) => {
@@ -25,7 +25,7 @@ async function snapshot(env, course, inc) {
     if (inc.imp && c.important) o.important = 1;
     return o;
   });
-  const outQs = qs.filter((q) => inc.imp || !q.important).map((q) => ({ topic: q.topic, question: q.q, choices: J(q.choices, []), answer: q.answer, why: q.why, ...(inc.imp && q.important ? { important: 1 } : {}) }));
+  const outQs = qs.filter((q) => inc.imp || !q.important).map((q) => ({ topic: q.topic, question: q.q, choices: J(q.choices, []), answer: q.answer, why: q.why, ...(inc.imp && q.important ? { important: 1 } : {}), ...(q.batch ? { batch: q.batch } : {}) }));
   const open = inc.open ? J(fc?.open, []).map(({ rate, id, ...o }) => o) : [];
   return { cards: outCards, questions: outQs, open };
 }

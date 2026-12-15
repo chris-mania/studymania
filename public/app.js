@@ -590,7 +590,7 @@ const nextHref = (n) => (n.k === "exam" ? `/exam/${n.c.id}` : n.k === "drill" ? 
 function startBest() { const n = upNext(); go(n ? nextHref(n) : "/add"); }
 
 route(/^\/$/, () => {
-  flushOutbox();
+  flushOutbox(); setTimeout(autoSharedUpdates, 400);
   const { user, courses, today } = ME;
   if (!GUEST && !user.username) setTimeout(() => usernameSheet(() => render()), 50);
   const G = goalInfo(), goal = G.goal, did = G.did, frac = Math.min(1, did / goal), C = 2 * Math.PI * 46;
@@ -1935,7 +1935,9 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     app.innerHTML = `${topbar("/")}${guestBanner()}
     <div class="stack" style="--sc:${colorVar(c.color)}">
       <div class="stack" style="gap:8px"><h1>${esc(c.name)}</h1><div class="pillrow">${examText(c) ? `<span class="pill">${examText(c)}</span>` : ""}${GUEST ? "" : `<a class="pill sharepill ${d.shared ? "on" : ""}" href="#/share/${c.id}">${d.shared ? `🌐 Shared${d.shared.copies ? ` · ${plural(d.shared.copies, "copy", "copies")}` : ""}` : "🔒 Private · Share"}</a>`}</div></div>
-      ${(() => { const sm = ME.courses.find((x) => x.id === c.id); return sm?.shared_update ? `<div class="notice">📚 <b style="display:inline">@${esc(sm.shared_update.by)} updated the shared set this class came from.</b> Get the new stuff (new words, ⭐ important words, questions). Your progress stays. <button class="btn sm primary" id="c-shupd" style="margin-top:8px">Get updates</button></div>` : ""; })()}
+      ${(() => { const sm = ME.courses.find((x) => x.id === c.id); if (!sm?.shared_from) return "";
+        return `${sm.shared_update && !sm.shared_auto ? `<div class="notice">📚 <b style="display:inline">@${esc(sm.shared_update.by)} updated the shared set this class came from.</b> Get the new stuff (new words, ⭐ important words, exam questions). Your progress stays. <button class="btn sm primary" id="c-shupd" style="margin-top:8px">Get updates</button></div>` : ""}
+          <label class="xtoggle shauto"><input type="checkbox" id="c-shauto" ${sm.shared_auto ? "checked" : ""}><span><b>📚 Auto-get updates${sm.shared_by ? ` from @${esc(sm.shared_by)}` : ""}</b><small>${sm.shared_auto ? "New words, ⭐ marks and exam questions they add show up here on their own. Your progress stays." : "Off: you'll see a button when there's an update, and nothing changes until you tap it."}</small></span></label>`; })()}
       ${p.more ? `<div class="card stack morecard ${p.more.overdue ? "due" : ""}">
         <div><div class="kicker">${p.more.overdue ? "📥 Got your new notes or slides yet?" : "⏳ More notes or slides coming"}</div>
           <p style="margin-top:4px">${p.more.total ? `You have <b>${p.more.have} of ${p.more.total}</b> lectures or chapters.` : "You have some of your notes so far."} ${p.more.overdue ? "They were expected around " + niceDate(p.more.next) + "." : "Next ones expected around <b>" + niceDate(p.more.next) + "</b>."}</p>
@@ -1984,6 +1986,12 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     if ($("c-next")) $("c-next").onclick = () => go(`/s/${id}/lesson/${nextL.n}`);
     const setFinished = async (on) => { try { await api(`/courses/${id}/finish`, { method: "POST", body: { on } }); await loadMe(); } catch (e) { return toast(e.message); } toast(on ? "Class finished. Its words stay for cram and practice. ✓" : "Lessons are back on."); go(on ? "/" : `/c/${id}`); };
     if ($("c-finish")) $("c-finish").onclick = () => setFinished(true);
+    setTimeout(autoSharedUpdates, 400);
+    if ($("c-shauto")) $("c-shauto").onchange = async (e) => {
+      const on = e.target.checked;
+      try { await api(`/courses/${id}/shared-auto`, { method: "POST", body: { on } }); await loadMe(); } catch (er) { e.target.checked = !on; return toast(er.message); }
+      toast(on ? "Updates will come in on their own." : "Auto-updates off. You'll get a button instead."); render();
+    };
     if ($("c-shupd")) $("c-shupd").onclick = async () => {
       const b = $("c-shupd"); b.disabled = true; b.textContent = "Updating…";
       try { const r = await getSharedUpdate(ME.courses.find((x) => x.id === id)); toast(r.added || r.questions ? `Updated: ${[r.added && plural(r.added, "new word"), r.questions && plural(r.questions, "new question")].filter(Boolean).join(", ")}.` : "Updated. ⭐ marks are up to date."); } catch (e) { b.disabled = false; b.textContent = "Get updates"; return toast(e.message); }
@@ -3388,7 +3396,7 @@ route(/^\/share\/([\w-]+)$/, async (id) => {
           <label class="field grow">Exam (optional)<input id="sh-exam" maxlength="40" value="${esc(F.exam)}" placeholder="e.g. Exam 2"></label></div>
         ${impN ? `<label class="checkrow"><input type="checkbox" id="sh-imp" ${F.include_imp ? "checked" : ""}> Include ⭐ important words + teacher's questions</label>` : ""}
         ${openN ? `<label class="checkrow"><input type="checkbox" id="sh-open" ${F.include_open ? "checked" : ""}> Include ✍️ open-ended questions (${openN})</label>` : ""}
-        <p class="muted small" style="margin:0">Only share notes you made or are allowed to share. Changed something later (like adding ⭐ important words)? Come back and tap <b>Update</b>: people who copied it get the new stuff.</p>
+        <p class="muted small" style="margin:0">Only share notes you made or are allowed to share. Changed something later (like adding ⭐ important words)? Come back and tap <b>Update</b>: people who copied it get the new stuff (new words, ⭐ marks, exam questions) on their own. They can turn auto-updates off in their class.</p>
         <button class="btn primary block" id="sh-go">${cur ? "🔄 Update shared set" : "🌐 Make it public"}</button>
         ${cur ? `<button class="btn ghost block" id="sh-off">🔒 Make private again</button>` : ""}
       </div></div>`;
@@ -3418,6 +3426,20 @@ route(/^\/share\/([\w-]+)$/, async (id) => {
   draw();
 });
 // A copied class: bring in the owner's newer version (new words, ⭐ marks, questions). Your progress stays.
+// Classes copied from a shared set pick up the owner's updates by themselves (unless auto-updates are off).
+const shAutoBusy = new Set();
+async function autoSharedUpdates() {
+  if (GUEST || !ME) return;
+  for (const c of ME.courses.filter((x) => x.shared_update && x.shared_auto && !shAutoBusy.has(x.id + ":" + x.shared_update.version))) {
+    shAutoBusy.add(c.id + ":" + c.shared_update.version);
+    try {
+      const r = await getSharedUpdate(c);
+      const what = [r.added && plural(r.added, "new word"), r.questions && plural(r.questions, "new exam question")].filter(Boolean).join(" and ");
+      toast(`📚 ${c.name}: got @${c.shared_update.by}'s update${what ? ` (${what})` : ""}.`);
+      if (location.hash === "" || location.hash === "#/" || location.hash === `#/c/${c.id}`) render();
+    } catch {}
+  }
+}
 async function getSharedUpdate(c) {
   const r = await api(`/shared/${c.shared_from}/data`), P = setParsed(r.data);
   const out = await api(`/courses/${c.id}/cards`, { method: "POST", body: { cards: P.cards, questions: P.questions } });

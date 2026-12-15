@@ -130,6 +130,7 @@ export async function localApi(path, method, body, day) {
     if (!sub && method === "PATCH") { Object.assign(c, planFields(b, c)); if (b.name) c.name = String(b.name).slice(0, 80); save(d); return { ok: true }; }
     if (sub === "/finish" && method === "POST") { c.archived = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (sub === "/important" && method === "POST") { const ids = new Set((b.ids || []).map(String)); c.cards.forEach((k) => { if (ids.has(k.id)) k.important = b.on === false ? 0 : 1; }); save(d); return { ok: true, marked: ids.size }; }
+    if (sub === "/shared-auto" && method === "POST") { c.shared_auto = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (sub === "/batch" && method === "POST") {
       const from = String(b.name || "").slice(0, 40), to = String(b.rename || "").trim().slice(0, 40);
       if (!from) fail("Which batch?");

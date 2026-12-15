@@ -364,7 +364,7 @@ async function api(req, env, url) {
 
   if (path === "/me" && method === "GET") {
     const courses = await courseSummaries(env, user.id, day), up = await sharedUpdates(env, courses);
-    for (const c of courses) { const s = c.shared_from && up[c.shared_from]; if (s && !s.hidden && s.version > (c.shared_ver || 0)) c.shared_update = { by: s.owner, version: s.version }; }
+    for (const c of courses) { const s = c.shared_from && up[c.shared_from]; if (s) c.shared_by = s.owner; if (s && !s.hidden && s.version > (c.shared_ver || 0)) c.shared_update = { by: s.owner, version: s.version }; }
     const st = (await env.DB.prepare("SELECT k, v FROM app_state WHERE k IN ('cron_last', 'cron_src')").all()).results, sv = Object.fromEntries(st.map((r) => [r.k, r.v]));
     return json({ user: publicUser(user, day), courses, talks: await talkList(env, user.id), today: await today(env, user.id, day), cron: sv.cron_last ? { last: +sv.cron_last, src: sv.cron_src } : null });
   }
@@ -480,6 +480,12 @@ async function api(req, env, url) {
       const b = await readBody(req), ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 1000);
       await runBatch(env, ids.map((cid) => env.DB.prepare("UPDATE cards SET important = ? WHERE id = ? AND course_id = ?").bind(b.on === false ? 0 : 1, cid, course.id)));
       return json({ ok: true, marked: ids.length });
+    }
+    if (sub === "/shared-auto" && method === "POST") {
+      // A class copied from a shared set gets the owner's updates automatically, unless you turn that off.
+      const b = await readBody(req);
+      await env.DB.prepare("UPDATE courses SET shared_auto = ? WHERE id = ?").bind(b.on ? 1 : 0, course.id).run();
+      return json({ ok: true });
     }
     if (sub === "/batch" && method === "POST") {
       // Rename or delete a batch of added practice questions ("Original" can't be touched).
