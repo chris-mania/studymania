@@ -2672,13 +2672,13 @@ route(/^\/lessons\/([\w-]+)$/, async (id) => {
   if (location.hash !== here) return;
   const byId = new Map(d.cards.map((k) => [k.id, k])), sel = [], MAX = 15;
   const hard = hardList(d).filter((h) => h.lv === "vhard" || h.lv === "hard").map((h) => h.k);
-  let tab = store.get("sm-lessons-tab", "make"), q = "";
+  let tab = store.get("sm-lessons-tab2", "class"), q = "";
   const saveLessons = async () => { try { saved = (await api(`/fc/${id}/lessons`, { method: "POST", body: { lessons: saved } })).lessons; } catch (e) { toast(e.message); } };
   const pickSet = (list) => { sel.length = 0; list.slice(0, MAX).forEach((k) => sel.push(k.id)); draw(); };
   const draw = () => {
     if (location.hash !== here) return;
     const shown = d.cards.filter((k) => !q || `${k.term} ${k.topic || ""}`.toLowerCase().includes(q.toLowerCase()));
-    const tabs = [["make", "✏️ Make one"], ["saved", `📝 Saved${saved.length ? ` (${saved.length})` : ""}`], ["class", "📚 Class lessons"]];
+    const tabs = [["class", "📚 Class lessons"], ["saved", `📝 Saved${saved.length ? ` (${saved.length})` : ""}`], ["make", "✏️ Make one"]];
     const row = (attrs, icon, title, sub, extra = "") => `<div class="plrow"><button type="button" class="plgo" ${attrs}><span class="no-icon">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="go-arrow">›</span></button>${extra}</div>`;
     let body = "";
     if (tab === "make") body = `
@@ -2694,21 +2694,21 @@ route(/^\/lessons\/([\w-]+)$/, async (id) => {
         <button class="btn" id="pl-save" ${sel.length ? "" : "disabled"}>💾 Save</button><button class="btn primary" id="pl-start" ${sel.length ? "" : "disabled"}>Start ▶</button></div>`;
     if (tab === "saved") body = saved.length ? saved.map((l, i) => { const ws = l.ids.map((x) => byId.get(x)).filter(Boolean);
         return ws.length ? row(`data-sv="${i}"`, "📝", esc(l.name), `${plural(ws.length, "word")}: ${ws.map((k) => esc(k.term)).join(", ")}`, `<button type="button" class="xbmenu" data-svx="${i}" aria-label="Delete ${esc(l.name)}">🗑️</button>`) : ""; }).join("")
-      : `<div class="card"><p style="margin:0">No saved lessons yet. Go to <b>✏️ Make one</b>, pick some words, and tap <b>💾 Save</b> to keep it here.</p></div>`;
+      : `<div class="card"><p style="margin:0">No saved lessons yet. Go to <b>✏️ Make one</b> (the last tab), pick some words, and tap <b>💾 Save</b> to keep it here.</p></div>`;
     if (tab === "class") body = `<p class="muted small" style="margin:0">Redo any lesson from this class. ✅ = already done.</p>` + d.lessons.map((l) => row(`data-cl="${l.n}"`, lessonDone(d, l) ? "✅" : l.n, `Lesson ${l.n} · ${esc(l.topic)}${l.part ? ` part ${l.part}` : ""}`, l.cards.map((k) => esc(k.term)).join(", "))).join("");
     app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack ${tab === "make" ? "lpad" : ""}">
       <div>${classTag(d.course)}<h1 style="margin-top:6px">📖 Lessons</h1><p class="muted small" style="margin:2px 0 0">A lesson anytime: see each card, quick check, recap.</p></div>
       <div class="seg ltabs">${tabs.map(([v, t]) => `<button type="button" data-tab="${v}" aria-pressed="${tab === v}">${t}</button>`).join("")}</div>
       ${body}</div>`;
     const on = (s, f) => { const el = app.querySelector(s); if (el) el.onclick = f; };
-    app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; store.set("sm-lessons-tab", tab); draw(); }));
+    app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; store.set("sm-lessons-tab2", tab); draw(); }));
     app.querySelectorAll("[data-qp]").forEach((b) => (b.onclick = () => { const v = b.dataset.qp; if (v === "clear") { sel.length = 0; return draw(); } pickSet(v === "imp" ? d.cards.filter((k) => k.important) : v === "hard" ? hard : shuffle([...d.cards]).slice(0, 8)); }));
     const qi = app.querySelector("#pl-q"); if (qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart, y = scrollY; draw(); scrollTo(0, y); const n = app.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); };
     app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = () => { const x = b.dataset.pw, i = sel.indexOf(x); if (i >= 0) sel.splice(i, 1); else if (sel.length >= MAX) return toast(`Max ${MAX} words in one lesson.`); else sel.push(x); const y = scrollY; draw(); scrollTo(0, y); }));
     on("#pl-start", () => startCustom(id, [...sel], "Your lesson"));
     on("#pl-save", async () => {
       const name = (prompt("Name this lesson:", `My lesson ${saved.length + 1}`) || "").trim(); if (!name) return;
-      saved = [...saved, { name, ids: [...sel] }]; sel.length = 0; await saveLessons(); tab = "saved"; store.set("sm-lessons-tab", tab); toast("Saved."); draw();
+      saved = [...saved, { name, ids: [...sel] }]; sel.length = 0; await saveLessons(); tab = "saved"; store.set("sm-lessons-tab2", tab); toast("Saved."); draw();
     });
     app.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { const l = saved[+b.dataset.sv]; startCustom(id, l.ids.filter((x) => byId.has(x)), l.name); }));
     app.querySelectorAll("[data-svx]").forEach((b) => (b.onclick = async () => { const l = saved[+b.dataset.svx]; if (!confirm(`Delete "${l.name}"?`)) return; saved = saved.filter((x) => x !== l); await saveLessons(); draw(); }));
