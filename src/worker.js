@@ -135,13 +135,13 @@ async function insertContent(env, courseId, userId, rawCards, rawQuestions, day)
     `INSERT INTO cards (id, course_id, user_id, ord, added_day, topic, term, full, definition, simple, hook, example, answer, traps, confuse, related, formula, question, parts, scenario, important)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const qStart = await env.DB.prepare("SELECT COALESCE(MAX(ord), -1) + 1 AS n FROM questions WHERE course_id = ?").bind(courseId).first();
-  const qStmt = env.DB.prepare("INSERT INTO questions (id, course_id, user_id, ord, added_day, topic, q, choices, answer, why, important) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const qStmt = env.DB.prepare("INSERT INTO questions (id, course_id, user_id, ord, added_day, topic, q, choices, answer, why, important, batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const ids = [];
   const stmts = cards.map((c, i) => {
     const id = crypto.randomUUID(); ids.push(id);
     return cardStmt.bind(id, courseId, userId, start.n + i, c.added_day || day, c.topic, c.term, c.full, c.definition, c.simple, c.hook, c.example,
       c.answer, JSON.stringify(c.traps), c.confuse, JSON.stringify(c.related), c.formula, c.question, c.parts?.length ? JSON.stringify(c.parts) : null, c.scenario || null, c.important ? 1 : 0);
-  }).concat(qs.map((q, i) => qStmt.bind(crypto.randomUUID(), courseId, userId, qStart.n + i, q.added_day || day, q.topic, q.q, JSON.stringify(q.choices), q.answer, q.why, q.important ? 1 : 0)))
+  }).concat(qs.map((q, i) => qStmt.bind(crypto.randomUUID(), courseId, userId, qStart.n + i, q.added_day || day, q.topic, q.q, JSON.stringify(q.choices), q.answer, q.why, q.important ? 1 : 0, q.batch || null)))
     .concat(markOld.map((t) => env.DB.prepare("UPDATE cards SET important = 1 WHERE course_id = ? AND lower(term) = ?").bind(courseId, t)));
   await runBatch(env, stmts);
   return { added: cards.length, skipped, questions: qs.length, ids };
@@ -461,7 +461,7 @@ async function api(req, env, url) {
     if (!sub && method === "GET") {
       const cards = (await env.DB.prepare("SELECT * FROM cards WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
         .map((c) => ({ ...c, traps: JSON.parse(c.traps || "[]"), related: JSON.parse(c.related || "[]"), parts: JSON.parse(c.parts || "[]") }));
-      const questions = (await env.DB.prepare("SELECT id, topic, q, choices, answer, why, added_day, important FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
+      const questions = (await env.DB.prepare("SELECT id, topic, q, choices, answer, why, added_day, important, batch FROM questions WHERE course_id = ? ORDER BY ord").bind(course.id).all()).results
         .map((q) => ({ ...q, choices: JSON.parse(q.choices || "[]") }));
       const prog = (await env.DB.prepare("SELECT card_id, box, due, learned_at, right_count, wrong_count, last_seen, hist FROM progress WHERE course_id = ?").bind(course.id).all()).results;
       const exams = (await env.DB.prepare("SELECT day, score, total FROM exams WHERE course_id = ? ORDER BY day DESC, rowid DESC LIMIT 10").bind(course.id).all()).results;

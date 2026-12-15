@@ -403,7 +403,7 @@ export function cleanQuestion(q) {
     if (answer < 0) answer = choices.findIndex((c) => c.toLowerCase().includes(a) || a.includes(c.toLowerCase()));
   }
   if (answer < 0 || answer >= choices.length) return null;
-  return { topic: str(q.topic, 80) || "General", q: text, choices, answer, why: str(q.why, 500), important: q.important ? 1 : 0 };
+  return { topic: str(q.topic, 80) || "General", q: text, choices, answer, why: str(q.why, 500), important: q.important ? 1 : 0, ...(str(q.batch, 40) ? { batch: str(q.batch, 40) } : {}) };
 }
 
 // ---------- Flashcard XP (same rules on the server and in guest mode) ----------
