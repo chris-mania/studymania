@@ -1920,6 +1920,7 @@ function promptSheet(text = window.STUDY_PROMPT) {
 
 // ---------- subject page ----------
 route(/^\/c\/([\w-]+)$/, async (id) => {
+  store.del("sm-lessonback-" + id); // lessons started from the class page end the normal way
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   const c = d.course;
@@ -2449,7 +2450,17 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill|custom)(?:\/(\d+|al
     const tbCount = Object.keys(S.tbResults).length;
     const r = await saveRound({ course_id: id, kind: mode === "learn" || kind === "drill" ? "lesson" : "review", drill: kind === "drill", results: list.map(({ tb, ...x }) => x), xp: S.xp - S.xpSent, counts: !S.counted });
     saveMissed(d, S.missed, []);
-    celebrate(r, {
+    let nav = null;
+    if (kind === "custom") {
+      const cl = CUSTOM.get(id) || {}, nx = (cl.rest || [])[0], imp = cl.back === "important";
+      nav = { back: imp ? `/important/${id}` : `/lessons/${id}`, backLabel: imp ? "⭐ Back to Important" : "📖 Back to lessons",
+        next: nx ? { label: `Next: ${nx.name}`, run: () => startCustom(id, nx.ids, nx.name, { back: cl.back, rest: cl.rest.slice(1) }) } : null };
+    } else if (kind === "lesson" && Date.now() - (store.get("sm-lessonback-" + id, 0) || 0) < 6 * 3600e3) {
+      store.del("sm-lessonback-" + id);
+      const nl = d.lessons[+num];
+      nav = { back: `/lessons/${id}`, backLabel: "📖 Back to lessons", next: nl ? { label: `Next: Lesson ${nl.n} · ${nl.topic}`, run: () => { store.set("sm-lessonback-" + id, Date.now()); go(`/s/${id}/lesson/${nl.n}`); } } : null };
+    }
+    celebrate(r, { nav,
       xp: S.xp, accuracy, best: S.best, after: mode,
       text: kind === "drill" ? (() => { const n = new Set(steps.map((x) => x.k.id)).size, cc = ME.courses.find((x) => x.id === id), left = cc?.plan.drill?.left ?? 0;
         return `You worked on ${plural(n, "tricky word")}. ${S.right} of ${S.asked} right. ${left ? `${plural(left, "tricky word")} left to fix. Once you really know one, it's off the list.` : "No tricky words left to fix. 🎉"}`; })() : kind === "misses" ? `You re-learned ${plural(new Set(steps.map((x) => x.k.id)).size, "word")} from your practice exam. ${S.right} of ${S.asked} right.` : kind === "custom" ? `${esc(CUSTOM.get(id)?.name || "Your lesson")}: ${plural(new Set(steps.map((x) => x.k.id)).size, "word")}. ${S.right} of ${S.asked} right.` : mode === "learn" ? `You learned ${plural(lesson.cards.length, "new word")} in ${esc(lesson.topic)}${tbCount ? ` and refreshed ${plural(tbCount, "older one")}` : ""}.` : `${S.right} of ${S.asked} right.`,
@@ -2508,7 +2519,7 @@ async function saveRound(body) {
   if (r1.idx > r0.idx) queueOverlay(() => sleepMs(1400).then(() => rankOverlay(r1, { newTier: r1.tier > r0.tier })));
   return { ...before, used_freeze: saved?.used_freeze || 0, earned_freeze: !!saved?.earned_freeze };
 }
-function celebrate(before, { xp, accuracy, best, text, title, after }) {
+function celebrate(before, { xp, accuracy, best, text, title, after, nav }) {
   const G = goalInfo(), goalHit = !before.goalDone && G.done, streakUp = !before.lit && ME.user.last_study_day === todayStr();
   const emoji = goalHit ? "🏆" : streakUp ? "🔥" : accuracy === 100 ? "🎯" : "⭐";
   const head = goalHit ? "Daily goal complete!" : streakUp ? `${ME.user.streak}-day streak!` : title;
@@ -2530,10 +2541,13 @@ function celebrate(before, { xp, accuracy, best, text, title, after }) {
       <div class="${reviewed || !due ? "ok" : ""}"><span>${reviewed ? "✅" : due ? "⬜" : "✅"}</span><b>Reviews</b><span class="grow"></span>${reviewed ? "Done today" : due ? `${due} words waiting` : "Nothing due"}</div>
     </div>
     <p class="muted small">${G.done ? "Today's goal is done. Anything more is a bonus that puts you ahead." : `${plural(G.goal - G.did, "more " + G.unit)} to hit today's goal.`}</p>
-  </div><div class="footbtn stack">
+  </div>${nav ? `<div class="footbtn stack">
+    ${nav.next ? `<button class="btn primary block big" id="nav-next">▶ ${esc(nav.next.label)}</button>` : ""}
+    <a class="btn ${nav.next ? "" : "primary"} block" href="#${nav.back}">${nav.backLabel}</a><a class="btn ghost block" href="#/">Done for now</a></div></div>` : `<div class="footbtn stack">
     ${revC ? `<button class="btn rev block big" id="go-rev">🔁 Review ${plural(Math.min(12, revC.due), "word")} now<span>${esc(revC.name)} · about ${reviewMins(revC.due)} min</span></button>` : ""}
-    <button class="btn ${revC ? "" : "primary"} block" id="more">${G.done ? "Do a bonus round" : `Next ${G.unit} (${G.goal - G.did} to go)`}${nn && !G.done ? `<span class="btn-sub">${esc(nn.c.name)}${nn.k === "next" && nn.c.next ? ` · Lesson ${nn.c.next.n}` : ""}</span>` : ""}</button><a class="btn ghost block" href="#/">Done for now</a></div></div>`;
+    <button class="btn ${revC ? "" : "primary"} block" id="more">${G.done ? "Do a bonus round" : `Next ${G.unit} (${G.goal - G.did} to go)`}${nn && !G.done ? `<span class="btn-sub">${esc(nn.c.name)}${nn.k === "next" && nn.c.next ? ` · Lesson ${nn.c.next.n}` : ""}</span>` : ""}</button><a class="btn ghost block" href="#/">Done for now</a></div></div>`}`;
   countUp($("xpn"), xp); chime("win"); buzz([20, 60, 20, 60, 40]); confetti(goalHit || streakUp ? 1.6 : 0.8);
+  if (nav) { if (nav.next) $("nav-next").onclick = nav.next.run; return; }
   $("more").onclick = () => startBest();
   if (revC) $("go-rev").onclick = () => go(`/s/${revC.id}/review`);
 }
@@ -2664,7 +2678,7 @@ function studyGrid(c, n) {
 // ---------- 📖 Lessons anytime: make a quick lesson from words you pick, your saved ones, or redo a class lesson ----------
 // Same as a daily lesson (see the card, quick check, recap). Your own lessons don't change your daily plan.
 const CUSTOM = { get: (id) => store.get("sm-customlesson-" + id, null), set: (id, v) => store.set("sm-customlesson-" + id, v) };
-const startCustom = (id, ids, name) => { CUSTOM.set(id, { ids, name }); go(`/s/${id}/custom`); };
+const startCustom = (id, ids, name, extra = {}) => { CUSTOM.set(id, { ids, name, back: "lessons", rest: [], ...extra }); go(`/s/${id}/custom`); };
 const impChunksOf = (cards) => { const imp = cards.filter((k) => k.important), out = []; for (let i = 0; i < imp.length; i += 8) out.push(imp.slice(i, i + 8)); return out; };
 route(/^\/lessons\/([\w-]+)$/, async (id) => {
   setCurClass(id);
@@ -2714,9 +2728,9 @@ route(/^\/lessons\/([\w-]+)$/, async (id) => {
       const name = (prompt("Name this lesson:", `My lesson ${saved.length + 1}`) || "").trim(); if (!name) return;
       saved = [...saved, { name, ids: [...sel] }]; sel.length = 0; await saveLessons(); tab = "saved"; store.set("sm-lessons-tab2", tab); toast("Saved."); draw();
     });
-    app.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { const l = saved[+b.dataset.sv]; startCustom(id, l.ids.filter((x) => byId.has(x)), l.name); }));
+    app.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { const i = +b.dataset.sv, l = saved[i]; startCustom(id, l.ids.filter((x) => byId.has(x)), l.name, { rest: saved.slice(i + 1).map((x) => ({ name: x.name, ids: x.ids.filter((y) => byId.has(y)) })).filter((x) => x.ids.length) }); }));
     app.querySelectorAll("[data-svx]").forEach((b) => (b.onclick = async () => { const l = saved[+b.dataset.svx]; if (!confirm(`Delete "${l.name}"?`)) return; saved = saved.filter((x) => x !== l); await saveLessons(); draw(); }));
-    app.querySelectorAll("[data-cl]").forEach((b) => (b.onclick = () => go(`/s/${id}/lesson/${b.dataset.cl}`)));
+    app.querySelectorAll("[data-cl]").forEach((b) => (b.onclick = () => { store.set("sm-lessonback-" + id, Date.now()); go(`/s/${id}/lesson/${b.dataset.cl}`); }));
   };
   draw();
 });
@@ -3337,7 +3351,8 @@ route(/^\/important\/([\w-]+)(\/add)?$/, async (id, adding) => {
             <div class="stack" style="gap:8px">${ch.map((c2, i) => `<div class="plrow"><button type="button" class="plgo" data-il="${i}"><span class="no-icon">⭐</span><span class="grow"><b>${ch.length > 1 ? `Lesson ${i + 1}` : "All my important words"}</b><small>${c2.map((k) => esc(k.term)).join(", ")}</small></span><span class="go-arrow">›</span></button></div>`).join("")}
             <div class="plrow"><button type="button" class="plgo" id="il-make"><span class="no-icon">✏️</span><span class="grow"><b>Make your own</b><small>Pick which important words go in it</small></span><span class="go-arrow">›</span></button></div></div>`);
           el.querySelector("#il-make").onclick = () => { el.remove(); store.set("sm-lessons-imp-" + id, true); go(`/lessons/${id}`); };
-          el.querySelectorAll("[data-il]").forEach((x) => (x.onclick = () => { el.remove(); startCustom(id, ch[+x.dataset.il].map((k) => k.id), `Important words ${+x.dataset.il + 1}`); }));
+          const nm = (i) => (ch.length > 1 ? `Important words ${i + 1}` : "Important words");
+          el.querySelectorAll("[data-il]").forEach((x) => (x.onclick = () => { el.remove(); const i = +x.dataset.il; startCustom(id, ch[i].map((k) => k.id), nm(i), { back: "important", rest: ch.slice(i + 1).map((c2, j) => ({ name: nm(i + 1 + j), ids: c2.map((k) => k.id) })) }); }));
           return;
         }
         store.set(gameSrcKey(id), "important"); go(g === "cards" ? `/cards/${id}` : `/games/${id}`);
