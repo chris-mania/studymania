@@ -500,3 +500,7 @@ export function missClean(list) {
     pick: m.pick == null ? null : s(m.pick, 400), right: Math.max(0, Math.min(999, parseInt(m.right, 10) || 0)), imp: m.imp ? 1 : 0,
   } : null).filter((m) => m && m.opts.length >= 2);
 }
+// 📖 Your own lessons (a name + which words), saved per class.
+export function lessonsClean(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 30).map((l) => l && Array.isArray(l.ids) ? { name: String(l.name || "My lesson").slice(0, 40), ids: [...new Set(l.ids.map((x) => String(x).slice(0, 60)))].slice(0, 20) } : null).filter((l) => l && l.ids.length);
+}

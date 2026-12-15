@@ -1726,3 +1726,16 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .mqopts li.ok{border-color:var(--good);background:var(--good-soft);font-weight:700}
 .mqopts li.no{border-color:var(--bad);color:var(--bad)}
 .mqbad{color:var(--bad);font-weight:700}
+/* Practice lessons */
+.plrow{display:flex;align-items:stretch;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
+.plgo{flex:1;display:flex;align-items:center;gap:12px;padding:11px 12px;background:none;border:0;font:inherit;color:var(--fg);text-decoration:none;text-align:left;cursor:pointer;min-width:0}
+.plgo b{display:block;font-size:15px}.plgo small{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plgo .grow{min-width:0}
+.plgo .no-icon{min-width:28px;text-align:center;font-weight:800}
+.pmake{padding:0;overflow:hidden;border:2px solid var(--accent)}
+.pmhead{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;background:var(--accent-soft);border:0;font:inherit;color:var(--fg);text-align:left;cursor:pointer}
+.pmhead b{display:block;font-size:16px}.pmhead small{display:block;font-size:12.5px;color:var(--muted)}
+.pmake.open>*:not(.pmhead){margin:0 14px}
+.pmake.open .plbar{margin-bottom:14px}
+.plwords{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+.plbar{display:flex;align-items:center;gap:8px}.plbar .small{flex:1}

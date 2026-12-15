@@ -2230,7 +2230,7 @@ const aiQ = (q) => ({ qid: q.id, batch: q.batch || null, topic: q.topic, html: e
 const COUNTS_AT = 0.8; // a quit round counts toward the streak once it's 80% done
 
 // ---------- lessons + reviews ----------
-route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/, async (id, kind, num) => {
+route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill|custom)(?:\/(\d+|all))?$/, async (id, kind, num) => {
   CAMEO.hash = ""; // every lesson gets its own friend visit, even two lessons in a row in the same class
   let d;
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
@@ -2239,7 +2239,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
   d.seen = new Set(d.cards.filter((k) => isLearned(d, k)).map((k) => k.id));
   const lessonOf = {}; d.lessons.forEach((l) => l.cards.forEach((k) => (lessonOf[k.id] = l.n)));
   let steps = [], lesson = null;
-  const LESSONISH = kind === "misses" || kind === "drill"; // card first, then a check, then a recap
+  const LESSONISH = kind === "misses" || kind === "drill" || kind === "custom"; // card first, then a check, then a recap
   const mode = kind === "lesson" || kind === "next" ? "learn" : "review";
   if (kind === "next") lesson = d.lessons.find((l) => !lessonDone(d, l));
   if (kind === "lesson") lesson = d.lessons[+num - 1];
@@ -2253,6 +2253,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
   } else {
     let pool;
     if (kind === "misses") pool = d.cards.filter((k) => MISSES.get(id).includes(k.id));
+    else if (kind === "custom") { const cl = CUSTOM.get(id); pool = cl ? cl.ids.map((x) => d.cards.find((k) => k.id === x)).filter(Boolean) : []; if (!pool.length) { toast("Pick some words first."); return go(`/lessons/${id}`); } }
     else if (kind === "drill") pool = drillPick(d.cards, d.progress, T);
     else {
       pool = d.cards.filter((k) => isLearned(d, k));
@@ -2270,7 +2271,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
     if (LESSONISH) {
       // Exam misses work like a daily lesson: each word's card then a quick check, then a mixed recap.
       // Get one wrong and its card comes back with the question asked a different way.
-      pool.forEach((k) => { d.seen.add(k.id); steps.push({ t: "teach", k, again: true }, { t: "check", k }); });
+      pool.forEach((k) => { d.seen.add(k.id); steps.push({ t: "teach", k, again: kind !== "custom" }, { t: "check", k }); });
       shuffle([...pool]).forEach((k) => steps.push({ t: "recap", k }));
     } else shuffle(pool).forEach((k, i) => steps.push({ t: i % 2 ? "recap" : "check", k }));
   }
@@ -2361,7 +2362,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
       : st.def ? (st.t === "check" ? termQ(d, st.k) : meaningQ(d, st.k))
       : st.t === "check" ? meaningQ(d, st.k)
       : hasExample(st.k) && (st.k.scenario || Math.random() < 0.5) ? exampleQ(d, st.k) : termQ(d, st.k);
-    const label = (st.tb ? `Throwback · from Lesson ${lessonOf[st.k.id]}` : mode === "learn" ? (st.t === "check" ? "Quick check" : "Recap") : kind === "review" ? `🔁 Review · from Lesson ${lessonOf[st.k.id]}` : kind === "misses" ? (st.t === "check" ? "Quick check · exam miss" : "Recap · exam misses") : kind === "drill" ? (st.t === "check" ? "🧠 Quick check · tricky word" : "🧠 Recap · tricky words") : "Practice") + (st.k?.important ? " " + IMPTAG : "");
+    const label = (st.tb ? `Throwback · from Lesson ${lessonOf[st.k.id]}` : mode === "learn" ? (st.t === "check" ? "Quick check" : "Recap") : kind === "review" ? `🔁 Review · from Lesson ${lessonOf[st.k.id]}` : kind === "misses" ? (st.t === "check" ? "Quick check · exam miss" : "Recap · exam misses") : kind === "custom" ? (st.t === "check" ? `Quick check · ${CUSTOM.get(id)?.name || "your lesson"}` : `Recap · ${CUSTOM.get(id)?.name || "your lesson"}`) : kind === "drill" ? (st.t === "check" ? "🧠 Quick check · tricky word" : "🧠 Recap · tricky words") : "Practice") + (st.k?.important ? " " + IMPTAG : "");
     if (q.match) return showMatch(q, st, label);
     frame(`<div class="qbody"><p class="prompt">${q.html}</p>
       <div class="opts">${q.opts.map((o, j) => `<button class="opt" data-j="${j}"><span class="k">${"ABCD"[j]}</span><span>${esc(o)}</span></button>`).join("")}</div>
@@ -2438,7 +2439,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
     const g = goalInfo();
     if (mode === "learn" && !g.done && ME.courses.every((x) => !(x.plan?.todayLeft > 0) || (x.id === id && x.plan.todayLeft === 1))) S.xp += 50;
     const accuracy = S.asked ? Math.round((S.right / S.asked) * 100) : 100;
-    let list = pending().filter((r) => kind !== "misses" || isLearned(d, { id: r.card_id }));
+    let list = pending().filter((r) => (kind !== "misses" && kind !== "custom") || isLearned(d, { id: r.card_id }));
     if (mode === "learn") lesson.cards.forEach((k) => { if (!(k.id in S.results) && !S.sent.includes(k.id)) list.push({ card_id: k.id, ok: false, mode }); });
     if (kind === "misses") MISSES.del(id);
     // Just reviewed this class: don't ask "Review first?" again before today's lessons.
@@ -2450,7 +2451,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill)(?:\/(\d+|all))?$/,
     celebrate(r, {
       xp: S.xp, accuracy, best: S.best, after: mode,
       text: kind === "drill" ? (() => { const n = new Set(steps.map((x) => x.k.id)).size, cc = ME.courses.find((x) => x.id === id), left = cc?.plan.drill?.left ?? 0;
-        return `You worked on ${plural(n, "tricky word")}. ${S.right} of ${S.asked} right. ${left ? `${plural(left, "tricky word")} left to fix. Once you really know one, it's off the list.` : "No tricky words left to fix. 🎉"}`; })() : kind === "misses" ? `You re-learned ${plural(new Set(steps.map((x) => x.k.id)).size, "word")} from your practice exam. ${S.right} of ${S.asked} right.` : mode === "learn" ? `You learned ${plural(lesson.cards.length, "new word")} in ${esc(lesson.topic)}${tbCount ? ` and refreshed ${plural(tbCount, "older one")}` : ""}.` : `${S.right} of ${S.asked} right.`,
+        return `You worked on ${plural(n, "tricky word")}. ${S.right} of ${S.asked} right. ${left ? `${plural(left, "tricky word")} left to fix. Once you really know one, it's off the list.` : "No tricky words left to fix. 🎉"}`; })() : kind === "misses" ? `You re-learned ${plural(new Set(steps.map((x) => x.k.id)).size, "word")} from your practice exam. ${S.right} of ${S.asked} right.` : kind === "custom" ? `${esc(CUSTOM.get(id)?.name || "Your lesson")}: ${plural(new Set(steps.map((x) => x.k.id)).size, "word")}. ${S.right} of ${S.asked} right.` : mode === "learn" ? `You learned ${plural(lesson.cards.length, "new word")} in ${esc(lesson.topic)}${tbCount ? ` and refreshed ${plural(tbCount, "older one")}` : ""}.` : `${S.right} of ${S.asked} right.`,
       title: mode === "learn" || LESSONISH ? "Lesson complete!" : "Round complete!",
     });
   }
@@ -2647,6 +2648,7 @@ function studyGrid(c, n) {
     ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
+    ${opt(`/lessons/${id}`, "o-lessons", "📖", "Practice lessons", "A lesson anytime: important words or your own")}
     ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
     ${opt(`/more/${id}`, "o-more", "➕", "More practice", "More questions or words, the way you want")}
     ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
@@ -2657,6 +2659,57 @@ function studyGrid(c, n) {
     ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
     </div>`;
 }
+// ---------- 📖 Practice lessons: a lesson anytime (important words, your class lessons, or your own) ----------
+// Same as a daily lesson: see each card, quick check, recap. Doesn't change your daily plan.
+const CUSTOM = { get: (id) => store.get("sm-customlesson-" + id, null), set: (id, v) => store.set("sm-customlesson-" + id, v) };
+const startCustom = (id, ids, name) => { CUSTOM.set(id, { ids, name }); go(`/s/${id}/custom`); };
+route(/^\/lessons\/([\w-]+)$/, async (id) => {
+  setCurClass(id);
+  let d, saved = []; const here = location.hash;
+  try { d = await loadCourse(id); saved = (await api(`/fc/${id}`)).lessons || []; } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here) return;
+  const imp = d.cards.filter((k) => k.important), sel = new Set(), byId = new Map(d.cards.map((k) => [k.id, k]));
+  let q = "", making = false;
+  const impChunks = []; for (let i = 0; i < imp.length; i += 8) impChunks.push(imp.slice(i, i + 8));
+  const saveLessons = async () => { try { saved = (await api(`/fc/${id}/lessons`, { method: "POST", body: { lessons: saved } })).lessons; } catch (e) { toast(e.message); } };
+  const draw = () => {
+    if (location.hash !== here) return;
+    const shown = d.cards.filter((k) => !q || `${k.term} ${k.topic} ${k.simple}`.toLowerCase().includes(q.toLowerCase()));
+    const topicsShown = [...new Set(shown.map((k) => k.topic || "General"))];
+    const row = (href, icon, title, sub, extra = "") => `<div class="plrow"><a class="plgo" href="#${href}"><span class="no-icon">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="go-arrow">›</span></a>${extra}</div>`;
+    app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
+      <div>${classTag(d.course)}<h1 style="margin-top:6px">📖 Practice lessons</h1>
+        <p class="muted small" style="margin:2px 0 0">Just like a daily lesson (see the card, quick check, recap), but anytime. Your own and important-word lessons don't change your daily plan.</p></div>
+      <div class="card stack pmake ${making ? "open" : ""}">
+        <button type="button" class="pmhead" id="pl-make"><span class="no-icon">✏️</span><span class="grow"><b>Make your own lesson</b><small>Pick the words you want to learn real quick</small></span><span class="go-arrow">${making ? "▾" : "›"}</span></button>
+        ${making ? `
+          <input id="pl-q" type="search" placeholder="Search your words" value="${esc(q)}">
+          <div class="plwords">${topicsShown.map((t) => `<div class="wtopic">${esc(t)}</div>${shown.filter((k) => (k.topic || "General") === t).map((k) => `<label class="wrow"><input type="checkbox" data-pw="${esc(k.id)}" ${sel.has(k.id) ? "checked" : ""}><span><b>${esc(k.term)}${k.important ? " ⭐" : ""}</b><span class="muted small">${esc(k.simple || "")}</span></span></label>`).join("")}`).join("") || `<p class="muted small">No words match.</p>`}</div>
+          <div class="plbar"><span class="small"><b>${sel.size}</b> picked${sel.size > 15 ? " (max 15)" : ""}</span>
+            <button class="btn" id="pl-save" ${sel.size && sel.size <= 15 ? "" : "disabled"}>💾 Save</button>
+            <button class="btn primary" id="pl-start" ${sel.size && sel.size <= 15 ? "" : "disabled"}>Start${sel.size ? ` · ${sel.size}` : ""}</button></div>` : ""}
+      </div>
+      ${saved.length ? `<h3 style="margin:4px 0 -4px">Your lessons</h3>${saved.map((l, i) => { const ws = l.ids.map((x) => byId.get(x)).filter(Boolean);
+        return ws.length ? `<div class="plrow"><button type="button" class="plgo" data-sv="${i}"><span class="no-icon">📝</span><span class="grow"><b>${esc(l.name)}</b><small>${ws.map((k) => esc(k.term)).join(" · ")}</small></span><span class="go-arrow">›</span></button><button type="button" class="xbmenu" data-svx="${i}" aria-label="Delete ${esc(l.name)}">🗑️</button></div>` : ""; }).join("")}` : ""}
+      ${imp.length ? `<h3 style="margin:4px 0 -4px">⭐ Important words</h3>${impChunks.map((c, i) => `<div class="plrow"><button type="button" class="plgo" data-imp="${i}"><span class="no-icon">⭐</span><span class="grow"><b>Important words${impChunks.length > 1 ? ` ${i + 1}` : ""}</b><small>${c.map((k) => esc(k.term)).join(" · ")}</small></span><span class="go-arrow">›</span></button></div>`).join("")}` : ""}
+      <h3 style="margin:4px 0 -4px">Your class lessons</h3>
+      ${d.lessons.map((l) => row(`/s/${id}/lesson/${l.n}`, lessonDone(d, l) ? "✅" : l.n, `Lesson ${l.n} · ${esc(l.topic)}${l.part ? ` part ${l.part}` : ""}`, l.cards.map((k) => esc(k.term)).join(" · "))).join("")}
+    </div>`;
+    const on = (s, f) => { const el = app.querySelector(s); if (el) el.onclick = f; };
+    on("#pl-make", () => { making = !making; draw(); });
+    const qi = app.querySelector("#pl-q"); if (qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = app.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); };
+    app.querySelectorAll("[data-pw]").forEach((b) => (b.onchange = () => { b.checked ? sel.add(b.dataset.pw) : sel.delete(b.dataset.pw); const y = scrollY; draw(); scrollTo(0, y); }));
+    on("#pl-start", () => startCustom(id, [...sel], "Your lesson"));
+    on("#pl-save", async () => {
+      const name = (prompt("Name this lesson:", `My lesson ${saved.length + 1}`) || "").trim(); if (!name) return;
+      saved = [...saved, { name, ids: [...sel] }]; sel.clear(); making = false; await saveLessons(); toast("Saved. It's under Your lessons."); draw();
+    });
+    app.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { const l = saved[+b.dataset.sv]; startCustom(id, l.ids.filter((x) => byId.has(x)), l.name); }));
+    app.querySelectorAll("[data-svx]").forEach((b) => (b.onclick = async () => { const l = saved[+b.dataset.svx]; if (!confirm(`Delete "${l.name}"?`)) return; saved = saved.filter((x) => x !== l); await saveLessons(); draw(); }));
+    app.querySelectorAll("[data-imp]").forEach((b) => (b.onclick = () => startCustom(id, impChunks[+b.dataset.imp].map((k) => k.id), `Important words${impChunks.length > 1 ? " " + (+b.dataset.imp + 1) : ""}`)));
+  };
+  draw();
+});
 // ---------- ➕ More practice questions (or words) ----------
 // Simple on purpose: the prompt is ready, you copy it into the AI chat that has your notes, say what you want there
 // (as specific as you like), and paste the reply back. Each add is its own named batch for the practice exam.
