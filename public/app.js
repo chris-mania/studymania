@@ -2351,7 +2351,7 @@ route(/^\/s\/([\w-]+)\/(next|review|quiz|lesson|misses|drill|custom)(?:\/(\d+|al
     const st = steps[S.i];
     if (st.t === "teach") {
       frame(`${cardView(st.k)}<div class="footbtn"><button class="btn primary block" id="n">${st.again ? "Got it, test me" : "Test me"}</button></div>`,
-        st.again ? "One more look" : `New word · ${esc(lesson.topic)}`);
+        st.again ? "One more look" : `New word · ${esc(lesson ? lesson.topic : CUSTOM.get(id)?.name || st.k.topic || "Lesson")}`);
       $("n").onclick = () => { S.i++; next(); };
       return;
     }
@@ -2648,65 +2648,71 @@ function studyGrid(c, n) {
     ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
     ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
     ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
-    ${opt(`/lessons/${id}`, "o-lessons", "📖", "Practice lessons", "A lesson anytime: important words or your own")}
     ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
     ${opt(`/more/${id}`, "o-more", "➕", "More practice", "More questions or words, the way you want")}
     ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
     ${c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : ""}
     ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
-    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
-
     ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
+    </div>
+    <div class="needgrid needpair">
+    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
+    ${opt(`/lessons/${id}`, "o-lessons", "📖", "Lessons", "Pick words and do a quick lesson, anytime")}
     </div>`;
 }
-// ---------- 📖 Practice lessons: a lesson anytime (important words, your class lessons, or your own) ----------
-// Same as a daily lesson: see each card, quick check, recap. Doesn't change your daily plan.
+// ---------- 📖 Lessons anytime: make a quick lesson from words you pick, your saved ones, or redo a class lesson ----------
+// Same as a daily lesson (see the card, quick check, recap). Your own lessons don't change your daily plan.
 const CUSTOM = { get: (id) => store.get("sm-customlesson-" + id, null), set: (id, v) => store.set("sm-customlesson-" + id, v) };
 const startCustom = (id, ids, name) => { CUSTOM.set(id, { ids, name }); go(`/s/${id}/custom`); };
+const impChunksOf = (cards) => { const imp = cards.filter((k) => k.important), out = []; for (let i = 0; i < imp.length; i += 8) out.push(imp.slice(i, i + 8)); return out; };
 route(/^\/lessons\/([\w-]+)$/, async (id) => {
   setCurClass(id);
   let d, saved = []; const here = location.hash;
   try { d = await loadCourse(id); saved = (await api(`/fc/${id}`)).lessons || []; } catch (e) { toast(e.message); return go("/"); }
   if (location.hash !== here) return;
-  const imp = d.cards.filter((k) => k.important), sel = new Set(), byId = new Map(d.cards.map((k) => [k.id, k]));
-  let q = "", making = false;
-  const impChunks = []; for (let i = 0; i < imp.length; i += 8) impChunks.push(imp.slice(i, i + 8));
+  const byId = new Map(d.cards.map((k) => [k.id, k])), sel = [], MAX = 15;
+  const hard = hardList(d).filter((h) => h.lv === "vhard" || h.lv === "hard").map((h) => h.k);
+  let tab = store.get("sm-lessons-tab", "make"), q = "";
   const saveLessons = async () => { try { saved = (await api(`/fc/${id}/lessons`, { method: "POST", body: { lessons: saved } })).lessons; } catch (e) { toast(e.message); } };
+  const pickSet = (list) => { sel.length = 0; list.slice(0, MAX).forEach((k) => sel.push(k.id)); draw(); };
   const draw = () => {
     if (location.hash !== here) return;
-    const shown = d.cards.filter((k) => !q || `${k.term} ${k.topic} ${k.simple}`.toLowerCase().includes(q.toLowerCase()));
-    const topicsShown = [...new Set(shown.map((k) => k.topic || "General"))];
-    const row = (href, icon, title, sub, extra = "") => `<div class="plrow"><a class="plgo" href="#${href}"><span class="no-icon">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="go-arrow">›</span></a>${extra}</div>`;
-    app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack">
-      <div>${classTag(d.course)}<h1 style="margin-top:6px">📖 Practice lessons</h1>
-        <p class="muted small" style="margin:2px 0 0">Just like a daily lesson (see the card, quick check, recap), but anytime. Your own and important-word lessons don't change your daily plan.</p></div>
-      <div class="card stack pmake ${making ? "open" : ""}">
-        <button type="button" class="pmhead" id="pl-make"><span class="no-icon">✏️</span><span class="grow"><b>Make your own lesson</b><small>Pick the words you want to learn real quick</small></span><span class="go-arrow">${making ? "▾" : "›"}</span></button>
-        ${making ? `
-          <input id="pl-q" type="search" placeholder="Search your words" value="${esc(q)}">
-          <div class="plwords">${topicsShown.map((t) => `<div class="wtopic">${esc(t)}</div>${shown.filter((k) => (k.topic || "General") === t).map((k) => `<label class="wrow"><input type="checkbox" data-pw="${esc(k.id)}" ${sel.has(k.id) ? "checked" : ""}><span><b>${esc(k.term)}${k.important ? " ⭐" : ""}</b><span class="muted small">${esc(k.simple || "")}</span></span></label>`).join("")}`).join("") || `<p class="muted small">No words match.</p>`}</div>
-          <div class="plbar"><span class="small"><b>${sel.size}</b> picked${sel.size > 15 ? " (max 15)" : ""}</span>
-            <button class="btn" id="pl-save" ${sel.size && sel.size <= 15 ? "" : "disabled"}>💾 Save</button>
-            <button class="btn primary" id="pl-start" ${sel.size && sel.size <= 15 ? "" : "disabled"}>Start${sel.size ? ` · ${sel.size}` : ""}</button></div>` : ""}
-      </div>
-      ${saved.length ? `<h3 style="margin:4px 0 -4px">Your lessons</h3>${saved.map((l, i) => { const ws = l.ids.map((x) => byId.get(x)).filter(Boolean);
-        return ws.length ? `<div class="plrow"><button type="button" class="plgo" data-sv="${i}"><span class="no-icon">📝</span><span class="grow"><b>${esc(l.name)}</b><small>${ws.map((k) => esc(k.term)).join(" · ")}</small></span><span class="go-arrow">›</span></button><button type="button" class="xbmenu" data-svx="${i}" aria-label="Delete ${esc(l.name)}">🗑️</button></div>` : ""; }).join("")}` : ""}
-      ${imp.length ? `<h3 style="margin:4px 0 -4px">⭐ Important words</h3>${impChunks.map((c, i) => `<div class="plrow"><button type="button" class="plgo" data-imp="${i}"><span class="no-icon">⭐</span><span class="grow"><b>Important words${impChunks.length > 1 ? ` ${i + 1}` : ""}</b><small>${c.map((k) => esc(k.term)).join(" · ")}</small></span><span class="go-arrow">›</span></button></div>`).join("")}` : ""}
-      <h3 style="margin:4px 0 -4px">Your class lessons</h3>
-      ${d.lessons.map((l) => row(`/s/${id}/lesson/${l.n}`, lessonDone(d, l) ? "✅" : l.n, `Lesson ${l.n} · ${esc(l.topic)}${l.part ? ` part ${l.part}` : ""}`, l.cards.map((k) => esc(k.term)).join(" · "))).join("")}
-    </div>`;
+    const shown = d.cards.filter((k) => !q || `${k.term} ${k.topic || ""}`.toLowerCase().includes(q.toLowerCase()));
+    const tabs = [["make", "✏️ Make one"], ["saved", `📝 Saved${saved.length ? ` (${saved.length})` : ""}`], ["class", "📚 Class lessons"]];
+    const row = (attrs, icon, title, sub, extra = "") => `<div class="plrow"><button type="button" class="plgo" ${attrs}><span class="no-icon">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="go-arrow">›</span></button>${extra}</div>`;
+    let body = "";
+    if (tab === "make") body = `
+      <div class="lstep"><b>1. Pick the words</b> <span class="muted small">(up to ${MAX})</span></div>
+      <div class="ochips">
+        ${d.cards.some((k) => k.important) ? `<button type="button" class="ochip" data-qp="imp">⭐ My important words</button>` : ""}
+        ${hard.length ? `<button type="button" class="ochip" data-qp="hard">🔥 My hard words</button>` : ""}
+        <button type="button" class="ochip" data-qp="rand">🎲 8 random</button>
+        ${sel.length ? `<button type="button" class="ochip" data-qp="clear">✕ Clear</button>` : ""}</div>
+      <input id="pl-q" type="search" placeholder="🔍 Search your words" value="${esc(q)}">
+      <div class="lchips">${[...new Set(shown.map((k) => k.topic || "General"))].map((t) => `<div class="wtopic">${esc(t)}</div><div class="lchipwrap">${shown.filter((k) => (k.topic || "General") === t).map((k) => `<button type="button" class="lchip ${sel.includes(k.id) ? "on" : ""}" data-pw="${esc(k.id)}">${sel.includes(k.id) ? "✓ " : ""}${esc(k.term)}${k.important ? " ⭐" : ""}</button>`).join("")}</div>`).join("") || `<p class="muted small">No words match.</p>`}</div>
+      <div class="lsticky"><div class="grow"><b>${sel.length ? plural(sel.length, "word") : "No words yet"}</b><small>${sel.length ? sel.slice(0, 4).map((x) => esc(byId.get(x)?.term || "")).join(", ") + (sel.length > 4 ? "…" : "") : "Tap words above"}</small></div>
+        <button class="btn" id="pl-save" ${sel.length ? "" : "disabled"}>💾 Save</button><button class="btn primary" id="pl-start" ${sel.length ? "" : "disabled"}>Start ▶</button></div>`;
+    if (tab === "saved") body = saved.length ? saved.map((l, i) => { const ws = l.ids.map((x) => byId.get(x)).filter(Boolean);
+        return ws.length ? row(`data-sv="${i}"`, "📝", esc(l.name), `${plural(ws.length, "word")}: ${ws.map((k) => esc(k.term)).join(", ")}`, `<button type="button" class="xbmenu" data-svx="${i}" aria-label="Delete ${esc(l.name)}">🗑️</button>`) : ""; }).join("")
+      : `<div class="card"><p style="margin:0">No saved lessons yet. Go to <b>✏️ Make one</b>, pick some words, and tap <b>💾 Save</b> to keep it here.</p></div>`;
+    if (tab === "class") body = `<p class="muted small" style="margin:0">Redo any lesson from this class. ✅ = already done.</p>` + d.lessons.map((l) => row(`data-cl="${l.n}"`, lessonDone(d, l) ? "✅" : l.n, `Lesson ${l.n} · ${esc(l.topic)}${l.part ? ` part ${l.part}` : ""}`, l.cards.map((k) => esc(k.term)).join(", "))).join("");
+    app.innerHTML = `${topbar(`/study/${id}`)}<div class="stack ${tab === "make" ? "lpad" : ""}">
+      <div>${classTag(d.course)}<h1 style="margin-top:6px">📖 Lessons</h1><p class="muted small" style="margin:2px 0 0">A lesson anytime: see each card, quick check, recap.</p></div>
+      <div class="seg ltabs">${tabs.map(([v, t]) => `<button type="button" data-tab="${v}" aria-pressed="${tab === v}">${t}</button>`).join("")}</div>
+      ${body}</div>`;
     const on = (s, f) => { const el = app.querySelector(s); if (el) el.onclick = f; };
-    on("#pl-make", () => { making = !making; draw(); });
-    const qi = app.querySelector("#pl-q"); if (qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = app.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); };
-    app.querySelectorAll("[data-pw]").forEach((b) => (b.onchange = () => { b.checked ? sel.add(b.dataset.pw) : sel.delete(b.dataset.pw); const y = scrollY; draw(); scrollTo(0, y); }));
+    app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; store.set("sm-lessons-tab", tab); draw(); }));
+    app.querySelectorAll("[data-qp]").forEach((b) => (b.onclick = () => { const v = b.dataset.qp; if (v === "clear") { sel.length = 0; return draw(); } pickSet(v === "imp" ? d.cards.filter((k) => k.important) : v === "hard" ? hard : shuffle([...d.cards]).slice(0, 8)); }));
+    const qi = app.querySelector("#pl-q"); if (qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart, y = scrollY; draw(); scrollTo(0, y); const n = app.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); };
+    app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = () => { const x = b.dataset.pw, i = sel.indexOf(x); if (i >= 0) sel.splice(i, 1); else if (sel.length >= MAX) return toast(`Max ${MAX} words in one lesson.`); else sel.push(x); const y = scrollY; draw(); scrollTo(0, y); }));
     on("#pl-start", () => startCustom(id, [...sel], "Your lesson"));
     on("#pl-save", async () => {
       const name = (prompt("Name this lesson:", `My lesson ${saved.length + 1}`) || "").trim(); if (!name) return;
-      saved = [...saved, { name, ids: [...sel] }]; sel.clear(); making = false; await saveLessons(); toast("Saved. It's under Your lessons."); draw();
+      saved = [...saved, { name, ids: [...sel] }]; sel.length = 0; await saveLessons(); tab = "saved"; store.set("sm-lessons-tab", tab); toast("Saved."); draw();
     });
     app.querySelectorAll("[data-sv]").forEach((b) => (b.onclick = () => { const l = saved[+b.dataset.sv]; startCustom(id, l.ids.filter((x) => byId.has(x)), l.name); }));
     app.querySelectorAll("[data-svx]").forEach((b) => (b.onclick = async () => { const l = saved[+b.dataset.svx]; if (!confirm(`Delete "${l.name}"?`)) return; saved = saved.filter((x) => x !== l); await saveLessons(); draw(); }));
-    app.querySelectorAll("[data-imp]").forEach((b) => (b.onclick = () => startCustom(id, impChunks[+b.dataset.imp].map((k) => k.id), `Important words${impChunks.length > 1 ? " " + (+b.dataset.imp + 1) : ""}`)));
+    app.querySelectorAll("[data-cl]").forEach((b) => (b.onclick = () => go(`/s/${id}/lesson/${b.dataset.cl}`)));
   };
   draw();
 });
@@ -3312,6 +3318,7 @@ route(/^\/important\/([\w-]+)(\/add)?$/, async (id, adding) => {
           ${impQs.length || words.length ? `<button class="impbtn" data-go="exam"><i>📝</i><b>Practice questions</b><span>Your teacher's questions + important words</span></button>` : ""}
           ${words.length >= 2 ? `<button class="impbtn" data-go="cards"><i>🃏</i><b>Flashcards</b><span>Important words only</span></button>
           <button class="impbtn" data-go="games"><i>🎮</i><b>Games</b><span>Important words only</span></button>` : ""}
+          ${words.length ? `<button class="impbtn" data-go="lessons"><i>📖</i><b>Lessons</b><span>Learn them like a daily lesson</span></button>` : ""}
           <a class="impbtn" href="#/important/${id}/add"><i>➕</i><b>Add more</b><span>From another review or handout</span></a>
         </div>
         ${words.length ? `<div><div class="spread"><span class="lbl">Important words</span><button class="linkbtn" id="i-list">${showList ? "Hide" : `See all ${words.length}`}</button></div>
@@ -3320,6 +3327,14 @@ route(/^\/important\/([\w-]+)(\/add)?$/, async (id, adding) => {
       app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => {
         const g = b.dataset.go;
         if (g === "exam") { store.set("sm-exam-only-" + id, "important"); return go(`/exam/${id}`); }
+        if (g === "lessons") {
+          const ch = impChunksOf(raw.cards);
+          if (ch.length === 1) return startCustom(id, ch[0].map((k) => k.id), "Important words");
+          const el = sheet(`<h2 style="margin-top:0">📖 Important word lessons</h2><p class="muted small" style="margin-top:0">${plural(words.length, "important word")}, 8 per lesson. Pick one.</p>
+            <div class="stack" style="gap:8px">${ch.map((c2, i) => `<div class="plrow"><button type="button" class="plgo" data-il="${i}"><span class="no-icon">⭐</span><span class="grow"><b>Lesson ${i + 1}</b><small>${c2.map((k) => esc(k.term)).join(", ")}</small></span><span class="go-arrow">›</span></button></div>`).join("")}</div>`);
+          el.querySelectorAll("[data-il]").forEach((x) => (x.onclick = () => { el.remove(); startCustom(id, ch[+x.dataset.il].map((k) => k.id), `Important words ${+x.dataset.il + 1}`); }));
+          return;
+        }
         store.set(gameSrcKey(id), "important"); go(g === "cards" ? `/cards/${id}` : `/games/${id}`);
       }));
       on("#i-list", () => { showList = !showList; draw(); });

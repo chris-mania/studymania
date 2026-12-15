@@ -1739,3 +1739,15 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .pmake.open .plbar{margin-bottom:14px}
 .plwords{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px}
 .plbar{display:flex;align-items:center;gap:8px}.plbar .small{flex:1}
+.ltabs button{font-size:13.5px}
+.lstep{font-size:15px}
+.lchips{display:flex;flex-direction:column;gap:4px}
+.lchipwrap{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.lchip{border:1.5px solid var(--line);background:var(--surface);color:var(--fg);border-radius:18px;padding:6px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.lchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.lsticky{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:8px;padding:12px max(16px,calc((100vw - 600px)/2 + 16px)) calc(12px + env(safe-area-inset-bottom));background:var(--surface);border-top:1.5px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.08)}
+.lsticky b{display:block;font-size:15px}.lsticky small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.lsticky .grow{min-width:0}
+.lpad{padding-bottom:90px}
+.needopt.wide{grid-column:1/-1}
+.needpair{margin-top:12px}
