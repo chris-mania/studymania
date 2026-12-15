@@ -130,6 +130,13 @@ export async function localApi(path, method, body, day) {
     if (!sub && method === "PATCH") { Object.assign(c, planFields(b, c)); if (b.name) c.name = String(b.name).slice(0, 80); save(d); return { ok: true }; }
     if (sub === "/finish" && method === "POST") { c.archived = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (sub === "/important" && method === "POST") { const ids = new Set((b.ids || []).map(String)); c.cards.forEach((k) => { if (ids.has(k.id)) k.important = b.on === false ? 0 : 1; }); save(d); return { ok: true, marked: ids.size }; }
+    if (sub === "/batch" && method === "POST") {
+      const from = String(b.name || "").slice(0, 40), to = String(b.rename || "").trim().slice(0, 40);
+      if (!from) fail("Which batch?");
+      if (b.delete) c.questions = c.questions.filter((q) => q.batch !== from);
+      else { if (!to || to.toLowerCase() === "original") fail("Pick a different name."); c.questions.forEach((q) => { if (q.batch === from) q.batch = to; }); }
+      save(d); return { ok: true };
+    }
     if (sub === "/pause" && method === "POST") { c.paused = b.on ? 1 : 0; save(d); return { ok: true }; }
     if (!sub && method === "DELETE") { d.courses = d.courses.filter((x) => x !== c); save(d); return { ok: true }; }
     if (sub === "/cards" && method === "POST") { const r = addContent(c, b.cards, b.questions, day); save(d); return r; }

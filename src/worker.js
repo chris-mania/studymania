@@ -481,6 +481,15 @@ async function api(req, env, url) {
       await runBatch(env, ids.map((cid) => env.DB.prepare("UPDATE cards SET important = ? WHERE id = ? AND course_id = ?").bind(b.on === false ? 0 : 1, cid, course.id)));
       return json({ ok: true, marked: ids.length });
     }
+    if (sub === "/batch" && method === "POST") {
+      // Rename or delete a batch of added practice questions ("Original" can't be touched).
+      const b = await readBody(req), from = String(b.name || "").slice(0, 40), to = String(b.rename || "").trim().slice(0, 40);
+      if (!from) return err("Which batch?", 400);
+      if (b.delete) { await env.DB.prepare("DELETE FROM questions WHERE course_id = ? AND batch = ?").bind(course.id, from).run(); return json({ ok: true }); }
+      if (!to || to.toLowerCase() === "original") return err("Pick a different name.", 400);
+      await env.DB.prepare("UPDATE questions SET batch = ? WHERE course_id = ? AND batch = ?").bind(to, course.id, from).run();
+      return json({ ok: true });
+    }
     if (sub === "/pause" && method === "POST") {
       // Pause daily lessons for this class (it still has flashcards, games, review). Never protects the streak.
       const b = await readBody(req);

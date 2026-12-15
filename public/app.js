@@ -2649,70 +2649,47 @@ function studyGrid(c, n) {
     ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
     </div>`;
 }
-// ---------- ➕ More practice: more exam questions and/or more words, made the way YOU want ----------
-// You tell your AI what you want (harder, only concepts, 30 questions...). Each add is saved as its own named "batch",
-// so on the practice exam you can pick: your original questions, a new batch, or a mix (split evenly).
-const MORE_CHIPS = [
-  ["harder", "🔥 Harder", "Make them HARDER: tricky, close answer choices that make me really think."],
-  ["situations", "🎬 Situations", "Lots of real-life SITUATIONS: describe a short scenario and ask which term, concept or idea it shows (like my teacher does on the exam)."],
-  ["concepts", "🧠 Concepts", "Focus on the big CONCEPTS and how they connect, not just definitions."],
-  ["examples", "💡 Examples", "Use lots of concrete EXAMPLES."],
-  ["compare", "⚖️ Compare", "Questions that COMPARE similar ideas so I learn the difference."],
-];
-const MORE_SAY = [
-  "30 questions, only concept examples as questions",
-  "Only use my 🔥 HARD words",
-  "Only use my ⭐ IMPORTANT words",
-  "Make them like my teacher's ⭐ questions",
-  "Every answer choice should be a similar term from the same topic",
-  "Harder than my teacher's questions",
-  "Only Chapter 4",
-];
-function morePrompt(raw, S) {
+// ---------- ➕ More practice questions (or words) ----------
+// Simple on purpose: the prompt is ready, you copy it into the AI chat that has your notes, say what you want there
+// (as specific as you like), and paste the reply back. Each add is its own named batch for the practice exam.
+function morePrompt(raw, what) {
   const hard = new Set(hardList(raw).filter((h) => h.lv === "vhard" || h.lv === "hard").map((h) => h.k.id));
-  const pool = raw.cards.filter((k) => S.words === "hard" ? hard.has(k.id) : S.words === "important" ? k.important : true);
-  const line = (k) => `- ${k.topic ? `[${k.topic}] ` : ""}${k.term}${isPair(k) ? ` (covers: ${k.parts.map((p) => p.term).join(", ")})` : ""}${S.defs && (k.simple || k.definition) ? `: ${k.simple || k.definition}` : ""}`;
+  const line = (k) => `- ${k.topic ? `[${k.topic}] ` : ""}${k.term}${isPair(k) ? ` (covers: ${k.parts.map((p) => p.term).join(", ")})` : ""}${k.simple || k.definition ? `: ${k.simple || k.definition}` : ""}`;
   const grp = (title, list) => (list.length ? `${title}\n${list.map(line).join("\n")}\n` : "");
-  const hardW = pool.filter((k) => hard.has(k.id)), impW = pool.filter((k) => k.important && !hard.has(k.id)), rest = pool.filter((k) => !hard.has(k.id) && !k.important);
-  const words = grp("🔥 HARD FOR ME (words I keep missing):", hardW) + grp("⭐ IMPORTANT (my teacher said these matter):", impW) + grp(S.words === "all" ? "OTHER WORDS:" : "", rest);
+  const hardW = raw.cards.filter((k) => hard.has(k.id)), impW = raw.cards.filter((k) => k.important && !hard.has(k.id)), rest = raw.cards.filter((k) => !hard.has(k.id) && !k.important);
+  const words = grp("🔥 HARD WORDS (ones I keep missing):", hardW) + grp("⭐ IMPORTANT WORDS (my teacher said these matter):", impW) + grp(hardW.length || impW.length ? "OTHER WORDS:" : "", rest);
   const teacherQs = raw.questions.filter((q) => q.important).slice(0, 40), otherQs = raw.questions.filter((q) => !q.important).slice(-60);
-  const qLine = (q) => `- ${String(q.q || q.question).slice(0, 160)}${Array.isArray(q.choices) && q.important ? ` (choices: ${q.choices.join(" / ").slice(0, 160)})` : ""}`;
+  const qLine = (q) => `- ${String(q.q).slice(0, 160)}${q.important && Array.isArray(q.choices) ? ` (choices: ${q.choices.join(" / ").slice(0, 160)})` : ""}`;
   const topics = [...new Set(raw.cards.map((k) => k.topic).filter(Boolean))];
   const sp = window.STUDY_PROMPT || "", a = sp.indexOf("CARD FIELDS"), b = sp.indexOf("EXAM QUESTIONS");
   const fields = a > 0 && b > a ? sp.slice(a, b).trim() : "";
-  const wantQ = S.what !== "words", wantW = S.what !== "questions";
-  const asks = MORE_CHIPS.filter(([k]) => S.chips.has(k)).map(([, , t]) => `- ${t}`);
-  return `I study "${raw.course.name}" with an app called Study Mania. I want MORE practice${wantQ ? `: ${S.n} new multiple-choice exam questions` : ""}${wantQ && wantW ? " and" : wantW ? ":" : ""}${wantW ? ` ${S.n} new words I don't have yet` : ""}.
+  const Q = what === "questions";
+  return `I study "${raw.course.name}" with an app called Study Mania and I want MORE ${Q ? "practice exam questions" : "words to study"}.
 
-WHAT I WANT (this matters most. If it asks for a different number or a certain kind of question, do exactly that):
-${S.note.trim() ? S.note.trim() : "(nothing extra, just more good practice)"}
-${asks.join("\n")}
+WHAT I WANT: I may say exactly what I want right below this prompt or in my next message (how many, harder, only certain words, a certain style). Follow that EXACTLY, it matters most. If I didn't say, make ${Q ? "20 questions" : "15 new words"}.
 
-${S.defs ? "My words and their meanings are below." : "Use my notes, slides or study guide from earlier in this chat or attached. If you can't see any, ask me to attach them before you start."}
-${S.words === "hard" ? "Only use my HARD words below." : S.words === "important" ? "Only use my IMPORTANT words below." : "My words are grouped: HARD ones first, then IMPORTANT ones, then the rest. If I asked for only hard or only important, use just that group."}
+Use my notes, slides or study guide if they're in this chat or attached. My words and short meanings are below too.
 
-MY WORDS${wantW ? " (don't add these again)" : ""}:
-${words}${teacherQs.length ? `\n⭐ MY TEACHER'S QUESTIONS (real exam style. Copy this style. Don't repeat them):\n${teacherQs.map(qLine).join("\n")}\n` : ""}${otherQs.length ? `\nPRACTICE QUESTIONS I ALREADY HAVE (don't repeat these):\n${otherQs.map(qLine).join("\n")}\n` : ""}
-${wantQ ? `HOW TO WRITE THE QUESTIONS (important)
-- Write them like a real professor's exam. Mix: "Which term describes this situation?" (a short, specific real-life scenario), "What would happen if...", applying an idea, comparing two close ideas.
-- THE ANSWER CHOICES MUST GO TOGETHER. All 4 choices come from the same topic and are things a student could actually mix up (for example 4 related terms from my list), never random unrelated words. Someone who only half-knows it should find it hard to pick.
-- All 4 choices about the same length and equally specific. The right one must NOT be the longest or the only detailed one. Vary which position the right answer is in.
-- Exactly one choice is correct. Check that before you finish.
+MY WORDS${hardW.length || impW.length ? " (grouped, so I can ask for only one group)" : ""}:
+${words}${teacherQs.length ? `\n⭐ MY TEACHER'S QUESTIONS (real exam style, copy this style, don't repeat them):\n${teacherQs.map(qLine).join("\n")}\n` : ""}${Q && otherQs.length ? `\nQUESTIONS I ALREADY HAVE (don't repeat these):\n${otherQs.map(qLine).join("\n")}\n` : ""}
+${Q ? `HOW TO WRITE THE QUESTIONS
+- Like a real professor's exam: a short real-life situation or example and "which term is this?", what would happen if..., applying an idea, comparing two close ideas.
+- THE ANSWER CHOICES MUST GO TOGETHER: all 4 from the same topic, things a student could actually mix up (usually 4 related terms from my list). Never random unrelated words. It should be hard to pick if you only half-know it.
+- All 4 choices about the same length. The right one is NOT the longest. Vary where the right answer is.
+- Exactly one correct answer. Double-check it.
 - "why": one sentence on why the right answer fits and why the closest wrong one doesn't.
 - "topic": one of my topics when it fits: ${topics.join(", ") || "(none yet)"}.
-- Make exactly as many as I asked for (${S.n} unless my note says another number). Don't stop early.
-` : ""}${wantW ? `HOW TO WRITE NEW WORDS
-- Only terms that are NOT already in my list (not even with different wording). Real terms from this class that would likely be on the exam.
-- Fill every card field below.
+- Make exactly as many as I asked for. Don't stop early.` : `HOW TO WRITE NEW WORDS
+- Only terms NOT already in my list (not even reworded). Real terms from this class likely to be on the exam.
+- Fill every card field:
 
-${fields}
-` : ""}
-HOW TO REPLY (an app reads it automatically, so the format must be exact)
+${fields}`}
+
+HOW TO REPLY (an app reads it, so the format must be exact)
 - ONE code block that starts with \`\`\`json and ends with \`\`\`. Nothing before or after it.
 - Valid JSON: straight double quotes, no trailing commas, no line breaks inside text. Inside text use ' instead of ".
 \`\`\`json
-{"cards":[${wantW ? `{"topic":"","term":"","full":"","definition":"","simple":"","example":"","scenario":"","hook":"","answer":"","traps":["","",""],"confuse":"","related":[],"formula":"","question":"","parts":[]}` : ""}],
-"questions":[${wantQ ? `{"topic":"","question":"","choices":["","","",""],"answer":"exact text of the right choice","why":""}` : ""}]}
+${Q ? `{"questions":[{"topic":"","question":"","choices":["","","",""],"answer":"exact text of the right choice","why":""}]}` : `{"cards":[{"topic":"","term":"","full":"","definition":"","simple":"","example":"","scenario":"","hook":"","answer":"","traps":["","",""],"confuse":"","related":[],"formula":"","question":"","parts":[]}]}`}
 \`\`\``;
 }
 const batchNames = (qs) => [...new Set(qs.map((q) => q.batch).filter(Boolean))];
@@ -2720,57 +2697,54 @@ route(/^\/more\/([\w-]+)(?:\?.*)?$/, async (id) => {
   setCurClass(id);
   let raw; try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
   const here = location.hash, fromExam = /[?&]from=exam/.test(here);
-  const hardN = hardList(raw).filter((h) => h.lv === "vhard" || h.lv === "hard").length, impN = raw.cards.filter((k) => k.important).length;
-  const S = { what: store.get("sm-more-what", "questions"), n: store.get("sm-more-n", 20), chips: new Set(store.get("sm-more-chips", ["situations"])), note: store.get("sm-more-note-" + id, ""), words: "all", defs: store.get("sm-more-defs", false), batch: "" };
-  const autoName = () => {
-    const base = S.words === "hard" ? "Hard words" : S.words === "important" ? "Important words" : S.chips.has("concepts") ? "Concepts" : S.chips.has("situations") ? "Situations" : S.chips.has("harder") ? "Harder" : "More practice";
-    const used = new Set(batchNames(raw.questions)); let name = base, i = 2; while (used.has(name)) name = `${base} ${i++}`; return name;
-  };
+  let what = /[?&]what=words/.test(here) ? "words" : "questions", batch = "";
+  const hardN = hardList(raw).filter((h) => h.lv === "vhard" || h.lv === "hard").length, impN = raw.cards.filter((k) => k.important).length, teachN = raw.questions.filter((q) => q.important).length;
+  const topics = [...new Set(raw.cards.map((k) => k.topic).filter(Boolean))];
+  const autoName = () => { const used = new Set(batchNames(raw.questions)); let i = used.size + 1, n = `Batch ${i}`; while (used.has(n)) n = `Batch ${++i}`; return n; };
+  const say = [
+    what === "questions" ? "Make 30 questions" : "Give me 20 new words",
+    ...(hardN ? ["Only use my 🔥 hard words"] : []),
+    ...(impN ? ["Only use my ⭐ important words"] : []),
+    ...(teachN ? ["Make them like my teacher's ⭐ questions"] : []),
+    ...(what === "questions" ? ["Only give examples or situations as the questions, and make the answer choices my words", "Make them harder"] : []),
+    ...(topics.length > 1 ? [`Only the ${topics[0]} topic`] : []),
+  ];
   const draw = () => {
     if (location.hash !== here) return;
-    const seg = (name, vals, cur) => `<div class="seg wrap">${vals.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${String(cur) === String(v)}">${t}</button>`).join("")}</div>`;
+    const Q = what === "questions";
     app.innerHTML = `${topbar(fromExam ? `/exam/${id}` : `/study/${id}`)}<div class="stack">
-      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">➕ More practice</div><h1 style="margin-top:4px">Get more, your way</h1>
-      <p class="muted small" style="margin:2px 0 0">Your own AI makes new practice that fits what you want. Nothing you already have gets repeated.</p></div>
-      <div class="field" style="font-weight:700;font-size:15px">What do you want more of?${seg("w", [["questions", "📝 Exam questions"], ["words", "📚 Words"], ["both", "Both"]], S.what)}</div>
-      <div class="field" style="font-weight:700;font-size:15px">How many?<div class="row" style="gap:8px;align-items:center">${seg("n", [[10, "10"], [20, "20"], [30, "30"], [50, "50"]], S.n)}<input id="m-n" type="number" min="1" max="150" value="${S.n}" style="width:80px" aria-label="Exact number"></div></div>
-      <div class="field" style="font-weight:700;font-size:15px">Which of my words?${seg("ws", [["all", "All words"], ...(impN ? [["important", `⭐ Important (${impN})`]] : []), ...(hardN ? [["hard", `🔥 Hard (${hardN})`]] : [])], S.words)}
-        <span class="muted small" style="font-weight:500">All words are sent grouped: 🔥 hard, ⭐ important, then the rest. So you can also just tell the AI "only my hard words".</span></div>
-      <div class="morebig"><div class="mb-h">✍️ TELL THE AI WHAT YOU WANT</div>
-        <p class="mb-sub">Harder? Only concepts? 30 questions? Like your teacher's? Say it here. It goes right into the prompt and the AI follows it first.</p>
-        <div class="ochips hardchips">${MORE_CHIPS.map(([k, t]) => `<button class="ochip ${S.chips.has(k) ? "on" : ""}" data-c="${k}">${t}</button>`).join("")}</div>
-        <textarea id="m-note" rows="4" placeholder="e.g. 30 questions, only concept examples. My teacher gives a situation and you pick which term it is, and the choices are all similar terms.">${esc(S.note)}</textarea>
-        <div class="mb-ex"><span class="muted small">Tap to add:</span>${MORE_SAY.map((t, i) => `<button type="button" class="mb-say" data-say="${i}">+ ${esc(t)}</button>`).join("")}</div></div>
-      <label class="checkrow" style="font-size:14px"><input type="checkbox" id="m-defs" ${S.defs ? "checked" : ""}> <span><b>Put my definitions in the prompt</b><br><span class="muted small">Then you don't need your notes. Leave it off if you'll paste this into the chat that already has your notes, or attach them again.</span></span></label>
-      <button class="btn primary block" id="m-copy">📋 Copy prompt</button>
-      <p class="muted small" style="margin:-4px 0 0">${S.defs ? "Paste it into ChatGPT, Claude or Gemini." : "Paste it into the SAME chat where your notes are (ChatGPT, Claude or Gemini), or attach your notes or study guide again."}</p>
-      <div class="card stack"><b>Paste the AI's whole reply</b>
-        <textarea id="m-paste" rows="5" placeholder='It starts with {"cards":'></textarea>
-        ${S.what !== "words" ? `<label class="field" style="font-size:14px">Name this batch of questions <span class="muted small">(so you can pick it on the practice exam)</span><input id="m-batch" value="${esc(S.batch || autoName())}" maxlength="40"></label>` : ""}
-        <button class="btn primary block" id="m-add">Add it</button></div>
+      <div>${classTag(raw.course)}<h1 style="margin-top:6px">${Q ? "Add more questions" : "Add more words"}</h1></div>
+      <div class="card stack mstep"><div class="mnum">1</div>
+        <b>Copy this prompt</b><span class="muted small">It's ready. It already has all your words${hardN || impN ? ", labeled 🔥 hard and ⭐ important," : ""} and tells the AI how to write good ${Q ? "exam questions" : "cards"}.</span>
+        <button class="btn primary block" id="m-copy">📋 Copy prompt</button></div>
+      <div class="card stack mstep"><div class="mnum">2</div>
+        <b>Paste it into your AI</b>
+        <div class="mbig">💬 Paste it into the <b>same AI chat your notes are in</b> (ChatGPT, Claude or Gemini). No chat with your notes? Start a new one and attach them.</div>
+        <span class="small"><b>Then say exactly what you want, as specific as you like.</b> For example:</span>
+        <ul class="msay">${say.map((t) => `<li>"${esc(t)}"</li>`).join("")}</ul></div>
+      <div class="card stack mstep"><div class="mnum">3</div>
+        <b>Paste the AI's whole reply here</b>
+        <textarea id="m-paste" rows="5" placeholder='It starts with {"${Q ? "questions" : "cards"}":'></textarea>
+        ${Q ? `<label class="field" style="font-size:14px">Name these questions <span class="muted small">(you'll pick them by name on the practice exam)</span><input id="m-batch" value="${esc(batch || autoName())}" maxlength="40"></label>` : ""}
+        <button class="btn primary block" id="m-add">Add them</button></div>
+      <button class="linkbtn" id="m-switch" style="align-self:center">${Q ? "Want more words to study instead?" : "Want more exam questions instead?"}</button>
     </div>`;
-    const ta = app.querySelector("#m-note"); ta.oninput = () => { S.note = ta.value; store.set("sm-more-note-" + id, S.note); };
-    const bn = app.querySelector("#m-batch"); if (bn) bn.oninput = () => (S.batch = bn.value);
-    const nIn = app.querySelector("#m-n"); nIn.onchange = () => { S.n = Math.max(1, Math.min(150, parseInt(nIn.value, 10) || 20)); store.set("sm-more-n", S.n); draw(); };
-    app.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { S.what = b.dataset.w; store.set("sm-more-what", S.what); draw(); }));
-    app.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; store.set("sm-more-n", S.n); draw(); }));
-    app.querySelectorAll("[data-ws]").forEach((b) => (b.onclick = () => { S.words = b.dataset.ws; if (!S.batch) S.batch = ""; draw(); }));
-    app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const k = b.dataset.c; S.chips.has(k) ? S.chips.delete(k) : S.chips.add(k); store.set("sm-more-chips", [...S.chips]); draw(); }));
-    app.querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => { const t = MORE_SAY[+b.dataset.say]; S.note = (S.note.trim() ? S.note.trim() + "\n" : "") + t; store.set("sm-more-note-" + id, S.note); draw(); }));
-    app.querySelector("#m-defs").onchange = (e) => { S.defs = e.target.checked; store.set("sm-more-defs", S.defs); draw(); };
-    app.querySelector("#m-copy").onclick = async () => { const p = morePrompt(raw, S); try { await navigator.clipboard.writeText(p); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(p); } };
+    const bn = app.querySelector("#m-batch"); if (bn) bn.oninput = () => (batch = bn.value);
+    app.querySelector("#m-switch").onclick = () => { what = Q ? "words" : "questions"; draw(); };
+    app.querySelector("#m-copy").onclick = async () => { const p = morePrompt(raw, what); try { await navigator.clipboard.writeText(p); toast("Copied! Now paste it into your AI."); } catch { promptSheet(p); } };
     app.querySelector("#m-add").onclick = async (e) => {
       let j; try { j = looseJSON(app.querySelector("#m-paste").value); } catch { return toast("That doesn't look like the AI's reply. Copy the whole reply and paste it here."); }
-      const have = new Set(raw.cards.map((k) => k.term.toLowerCase().trim())), batch = (S.batch || autoName()).trim().slice(0, 40) || autoName();
-      if (batch.toLowerCase() === "original") return toast("Pick a different name. \"Original\" is your first set of questions.");
+      const name = (batch || autoName()).trim().slice(0, 40) || autoName();
+      if (name.toLowerCase() === "original") return toast("Pick a different name. \"Original\" is your first set of questions.");
+      const have = new Set(raw.cards.map((k) => k.term.toLowerCase().trim()));
       const cards = (Array.isArray(j.cards) ? j.cards : []).map(cleanCard).filter((c) => c && !have.has(c.term.toLowerCase().trim()));
-      const questions = (Array.isArray(j.questions) ? j.questions : []).map((q) => cleanQuestion({ ...q, batch })).filter(Boolean);
+      const questions = (Array.isArray(j.questions) ? j.questions : []).map((q) => cleanQuestion({ ...q, batch: name })).filter(Boolean);
       if (!cards.length && !questions.length) return toast("Nothing new found in that reply. Copy the AI's whole reply and paste it here.");
       e.target.disabled = true;
       try { await api(`/courses/${id}/cards`, { method: "POST", body: { cards, questions } }); delete courseCache[id]; await loadMe(); }
       catch (er) { e.target.disabled = false; return toast(er.message); }
-      toast(`Added ${[questions.length && plural(questions.length, "question") + ` as "${batch}"`, cards.length && plural(cards.length, "new word")].filter(Boolean).join(" and ")}.`);
-      if (questions.length) { store.set("sm-exam-batches-" + id, [batch]); store.set("sm-exam-only-" + id, "mix"); }
+      toast(`Added ${[questions.length && plural(questions.length, "question") + ` as "${name}"`, cards.length && plural(cards.length, "new word")].filter(Boolean).join(" and ")}.`);
+      if (questions.length) { store.set("sm-exam-batches-" + id, [name]); store.set("sm-exam-only-" + id, "mix"); }
       go(questions.length ? `/exam/${id}` : `/c/${id}`);
     };
   };
@@ -4589,6 +4563,16 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
   S.batches = new Set((savedB || [ORIG, ...batches]).filter((b) => b === ORIG || batches.includes(b)));
   if (!S.batches.size) S.batches = new Set([ORIG, ...batches]);
   const splitEven = (n, caps) => { const q = caps.map(() => 0); let left = n; while (left > 0) { const open = caps.map((_, i) => i).filter((i) => q[i] < caps[i]); if (!open.length) break; const each = Math.max(1, Math.floor(left / open.length)); for (const i of shuffle(open)) { if (left <= 0) break; const add = Math.min(each, caps[i] - q[i], left); q[i] += add; left -= add; } } return q; };
+  // ⋯ on a batch: rename it or delete it.
+  const batchSheet = (name) => {
+    const el = sheet(`<h2 style="margin-top:0">${esc(name)}</h2><p class="muted small" style="margin-top:0">${plural(d.questions.filter((q) => q.batch === name).length, "question")}</p>
+      <label class="field">Rename<input id="bs-name" value="${esc(name)}" maxlength="40"></label>
+      <button class="btn primary block" id="bs-save">Save name</button>
+      <button class="btn block" id="bs-del" style="color:var(--bad)">🗑️ Delete these questions</button>`);
+    const done = async (body, msg) => { try { await api(`/courses/${id}/batch`, { method: "POST", body: { name, ...body } }); } catch (e) { return toast(e.message); } el.remove(); delete courseCache[id]; toast(msg); render(); };
+    el.querySelector("#bs-save").onclick = () => { const to = el.querySelector("#bs-name").value.trim(); if (!to || to === name) return el.remove(); if (batches.includes(to)) return toast("You already have one with that name."); store.set("sm-exam-batches-" + id, [...S.batches].map((b) => (b === name ? to : b))); done({ rename: to }, "Renamed."); };
+    el.querySelector("#bs-del").onclick = () => { if (!confirm(`Delete all ${d.questions.filter((q) => q.batch === name).length} questions in "${name}"? This can't be undone.`)) return; done({ delete: true }, "Deleted."); };
+  };
   const poolFor = () => {
     const p0 = poolBase(), useB = (q) => S.batches.has(q.batch || ORIG);
     return batches.length ? { cards: S.batches.has(ORIG) ? p0.cards : [], qs: p0.qs.filter(useB) } : p0;
@@ -4602,31 +4586,40 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
   const setup = () => {
     const p = poolFor(), avail = p.cards.length + p.qs.length;
     const seg = (name, vals, cur, fmt = (v) => v) => `<div class="seg wrap">${vals.map((v) => `<button type="button" data-${name}="${v}" aria-pressed="${String(cur) === String(v)}">${fmt(v)}</button>`).join("")}</div>`;
+    const n = Math.min(S.count, avail), on = (v) => (v ? "on" : "");
+    const summary = [S.instant ? "Answers right away" : "Score at the end", S.timer ? "Timer on" : "No timer", S.only === "important" ? "" : S.from === "all" ? "Everything" : "What I've learned", S.topics.size === topics.length ? "All topics" : `${S.topics.size} of ${topics.length} topics`].filter(Boolean).join(" · ");
+    const cov = avail ? (() => { const c2 = new Set(examCovered()), fresh = p.cards.filter((k) => !c2.has(k.id)).length, miss = missedList(d).filter((x) => p.cards.some((k) => k.id === x)).length;
+      return `Each word comes up once. First: ${[miss ? `<b>${plural(miss, "missed word")}</b>` : "", fresh < p.cards.length && fresh ? `<b>${plural(fresh, "word")}</b> not in a practice exam yet` : ""].filter(Boolean).join(", then ") || "a fresh mix of every word"}.`; })() : "";
     app.innerHTML = `${topbar("/c/" + id)}<div class="stack">
-      <h1>Practice exam</h1><p class="muted">${S.instant ? "See if each answer is right as you go. At the end you get your score, your weak topics, and every miss explained." : "Like the real thing: no hints until the end. Then you see your score, your weak topics, and every miss explained."}</p>
-      <div class="card stack">
-        <div class="field" style="font-weight:700;font-size:15px">Questions${seg("n", [10, 20, 30, 50], S.count)}</div>
-        ${batches.length ? `<div class="field" style="font-weight:700;font-size:15px">Which questions? <span class="muted small" style="font-weight:500">Pick one or more. More than one = split evenly, random inside each.</span>
-          <div class="ochips">${[ORIG, ...batches].map((b) => { const n = b === ORIG ? poolBase().cards.length + poolBase().qs.filter((q) => !q.batch).length : d.questions.filter((q) => q.batch === b).length; return `<button type="button" class="ochip ${S.batches.has(b) ? "on" : ""}" data-b="${esc(b)}">${S.batches.has(b) ? "✓ " : ""}${b === ORIG ? "📘 Original" : "➕ " + esc(b)} <small>${n}</small></button>`; }).join("")}</div></div>` : ""}
-        ${hasImp ? `<div class="field" style="font-weight:700;font-size:15px">Questions from${seg("only", ["mix", "important"], S.only, (v) => (v === "mix" ? "Mix of all" : "⭐ Important only"))}</div>` : ""}
-        ${S.only === "important" ? "" : `<div class="field" style="font-weight:700;font-size:15px">Cover${seg("from", ["learned", "all"], S.from, (v) => (v === "learned" ? "What I've learned" : "Everything"))}</div>`}
-        <div class="field" style="font-weight:700;font-size:15px">Answers${seg("fb", ["end", "instant"], S.instant ? "instant" : "end", (v) => (v === "instant" ? "Show right away" : "Score at the end"))}</div>
-        <div class="field" style="font-weight:700;font-size:15px">Timer${seg("timer", ["off", "on"], S.timer ? "on" : "off", (v) => (v === "on" ? "1 min / question" : "Off"))}</div>
-        <details><summary class="small" style="font-weight:700;cursor:pointer">Topics (${S.topics.size} of ${topics.length})</summary>
-          <div class="stack" style="gap:6px;margin-top:10px">${topics.map((t) => `<label class="checkrow"><input type="checkbox" data-topic="${esc(t)}" ${S.topics.has(t) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div></details>
-        <p class="muted small">${avail ? `${avail} possible questions${p.qs.length ? `, including ${p.qs.length} exam-style ${S.only === "important" ? "ones from your teacher" : "ones"}${p.qs.some((q) => q.important) && S.only !== "important" ? ` (${p.qs.filter((q) => q.important).length} ⭐ from your teacher)` : ""}` : ""}.` : "Learn a lesson first, or switch to Everything."}</p>
-        ${avail ? (() => { const cov = new Set(examCovered()), fresh = p.cards.filter((k) => !cov.has(k.id)).length, miss = missedList(d).filter((x) => p.cards.some((k) => k.id === x)).length;
-          return `<p class="small" style="margin:0">Each word comes up once. First: ${[miss ? `<b>${plural(miss, "missed word")}</b>` : "", fresh < p.cards.length && fresh ? `<b>${plural(fresh, "word")}</b> that ${fresh === 1 ? "hasn't" : "haven't"} been in a practice exam yet` : ""].filter(Boolean).join(", then ") || "a fresh mix of every word"}.${p.cards.length > S.count ? ` Words that don't fit this time go first next time.` : ""}</p>`; })() : ""}
-        <button class="btn primary block" id="e-go" ${avail ? "" : "disabled"}>Start exam</button>
-        <a class="small" href="#/more/${id}?from=exam" style="text-align:center;font-weight:700">➕ Want more or harder questions? Add more practice</a>
-      </div></div>`;
+      <div>${classTag(d.course)}<h1 style="margin-top:6px">Practice exam</h1></div>
+      <div class="card stack xcard">
+        <div class="xsec"><b>How many questions?</b>${seg("n", [10, 20, 30, 50], S.count)}</div>
+        ${batches.length ? `<div class="xsec"><b>Which questions?</b>
+          <div class="xlist">${[ORIG, ...batches].map((b) => { const cnt = b === ORIG ? poolBase().cards.length + poolBase().qs.filter((q) => !q.batch).length : d.questions.filter((q) => q.batch === b).length;
+            return `<div class="xbrow ${on(S.batches.has(b))}"><button type="button" class="xbpick" data-b="${esc(b)}"><span class="xbox">${S.batches.has(b) ? "✓" : ""}</span><span class="grow">${b === ORIG ? "📘 Original" : esc(b)}</span><small>${cnt}</small></button>${b === ORIG ? "" : `<button type="button" class="xbmenu" data-bm="${esc(b)}" aria-label="Rename or delete ${esc(b)}">⋯</button>`}</div>`; }).join("")}</div>
+          <span class="muted small">Pick more than one to mix them evenly.</span></div>` : ""}
+        ${hasImp ? `<label class="xtoggle"><input type="checkbox" id="e-imp" ${S.only === "important" ? "checked" : ""}><span><b>⭐ Only important</b><small>Just your important words and your teacher's questions</small></span></label>` : ""}
+        <button class="btn primary block" id="e-go" ${avail ? "" : "disabled"}>${avail ? `Start exam · ${plural(n, "question")}` : "Learn a lesson first, or set Cover to Everything"}</button>
+        <details class="xmore" ${S.more ? "open" : ""}><summary><b>⚙️ More settings</b><span class="muted small">${esc(summary)}</span></summary>
+          <div class="stack" style="gap:12px;margin-top:12px">
+            <div class="xsec"><b>Answers</b>${seg("fb", ["end", "instant"], S.instant ? "instant" : "end", (v) => (v === "instant" ? "Show right away" : "Score at the end"))}</div>
+            <div class="xsec"><b>Timer</b>${seg("timer", ["off", "on"], S.timer ? "on" : "off", (v) => (v === "on" ? "1 min / question" : "Off"))}</div>
+            ${S.only === "important" ? "" : `<div class="xsec"><b>Cover</b>${seg("from", ["learned", "all"], S.from, (v) => (v === "learned" ? "What I've learned" : "Everything"))}</div>`}
+            <div class="xsec"><b>Topics</b><div class="ochips">${topics.map((tp) => `<button type="button" class="ochip ${on(S.topics.has(tp))}" data-topic="${esc(tp)}">${esc(tp)}</button>`).join("")}</div></div>
+            ${cov ? `<p class="muted small" style="margin:0">${cov}${p.qs.length ? ` Includes ${plural(p.qs.length, "exam-style question")}.` : ""}</p>` : ""}
+          </div></details>
+      </div>
+      <a class="btn block" href="#/more/${id}?from=exam">➕ Add more questions</a></div>`;
+    app.querySelector("details.xmore").ontoggle = (e) => (S.more = e.target.open);
+    const imp = app.querySelector("#e-imp"); if (imp) imp.onchange = () => { S.only = imp.checked ? "important" : "mix"; store.set("sm-exam-only-" + id, S.only); setup(); };
+    app.querySelectorAll("[data-bm]").forEach((b) => (b.onclick = () => batchSheet(b.dataset.bm)));
     app.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.count = +b.dataset.n; setup(); }));
     app.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { const k = b.dataset.b; if (S.batches.has(k) && S.batches.size === 1) return toast("Keep at least one."); S.batches.has(k) ? S.batches.delete(k) : S.batches.add(k); store.set("sm-exam-batches-" + id, [...S.batches]); setup(); }));
     app.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { S.from = b.dataset.from; store.set("sm-exam-from-" + id, S.from); setup(); }));
     app.querySelectorAll("[data-only]").forEach((b) => (b.onclick = () => { S.only = b.dataset.only; store.set("sm-exam-only-" + id, S.only); setup(); }));
     app.querySelectorAll("[data-fb]").forEach((b) => (b.onclick = () => { S.instant = b.dataset.fb === "instant"; store.set("sm-exam-instant", S.instant); setup(); }));
     app.querySelectorAll("[data-timer]").forEach((b) => (b.onclick = () => { S.timer = b.dataset.timer === "on"; setup(); }));
-    app.querySelectorAll("[data-topic]").forEach((b) => (b.onchange = () => { b.checked ? S.topics.add(b.dataset.topic) : S.topics.delete(b.dataset.topic); const o = app.querySelector("details").open; setup(); app.querySelector("details").open = o; }));
+    app.querySelectorAll("[data-topic]").forEach((b) => (b.onclick = () => { const k = b.dataset.topic; if (S.topics.has(k) && S.topics.size === 1) return toast("Keep at least one topic."); S.topics.has(k) ? S.topics.delete(k) : S.topics.add(k); setup(); }));
     $("e-go").onclick = () => run(p);
   };
   const run = (p) => {
