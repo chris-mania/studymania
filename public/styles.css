@@ -1719,3 +1719,10 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .xmore summary::-webkit-details-marker{display:none}
 .xmore[open] summary{background:none;padding-left:0}
 .shauto{background:var(--surface)}
+.xmissbtn{display:flex;align-items:center;gap:12px;background:var(--surface);border:2px solid var(--bad);border-radius:16px;padding:12px 14px;text-decoration:none;color:var(--fg);font-size:20px}
+.xmissbtn b{display:block;font-size:15.5px}.xmissbtn small{display:block;font-size:12.5px;color:var(--muted)}
+.mqopts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.mqopts li{border:1.5px solid var(--line);border-radius:10px;padding:7px 10px;font-size:14.5px}
+.mqopts li.ok{border-color:var(--good);background:var(--good-soft);font-weight:700}
+.mqopts li.no{border-color:var(--bad);color:var(--bad)}
+.mqbad{color:var(--bad);font-weight:700}

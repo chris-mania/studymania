@@ -1,7 +1,7 @@
 // No-account mode: the same API as the server, but everything lives in this browser.
 import { cleanTalk, talkEvent, talkPracticedToday, TALKXP } from "./talk.mjs";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "./pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "./shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP, missClean } from "./shared.mjs";
 
 const KEY = "sm-guest-data";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -173,12 +173,13 @@ export async function localApi(path, method, body, day) {
     }
   }
   if (/^\/shared\/|^\/courses\/[\w-]+\/(share|unshare)$/.test(path)) fail("Shared study sets need a free account. Make one in Settings, it keeps everything you've done.", 403);
-  const fm = path.match(/^\/fc\/([\w-]+)(\/custom|\/open)?$/);
+  const fm = path.match(/^\/fc\/([\w-]+)(\/custom|\/open|\/miss)?$/);
   if (fm) {
     const c = d.courses.find((x) => x.id === fm[1]);
     if (!c) fail("That subject wasn't found.", 404);
     const f = (c.fc ||= {}), today = () => (f.rec?.day === day ? f.rec.xp + (f.rec.bonus || 0) : 0);
-    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP, custom: f.custom || null, open: f.open || [], open_state: f.open_state || null, open_xp: f.open_rec?.day === day ? f.open_rec.xp : 0, open_cap: OPENXP.CAP };
+    if (method === "GET") return { state: f.state || null, ts: f.ts || 0, xp_today: today(), cap: FC.CAP, custom: f.custom || null, open: f.open || [], open_state: f.open_state || null, open_xp: f.open_rec?.day === day ? f.open_rec.xp : 0, open_cap: OPENXP.CAP, miss: f.miss || [] };
+    if (fm[2] === "/miss") { f.miss = missClean(b.miss); save(d); return { miss: f.miss }; }
     if (fm[2] === "/open") { f.open = openClean(b.open); f.open_state = b.state && Array.isArray(b.state.q) ? { q: b.state.q, done: b.state.done || 0, total: b.state.total || 0 } : null;
       let delta = 0, note = null; const u = d.user;
       if (b.ev) ({ rec: f.open_rec, delta, note } = openEvent(f.open_rec, day, b.ev, Date.now()));

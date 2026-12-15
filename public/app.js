@@ -2226,7 +2226,7 @@ function matchQ(d, k) {
   const parts = shuffle(k.parts.filter((p) => p.term && (p.scenario || p.example || p.simple)));
   return { k, match: true, topic: k.topic, rows: parts.map((p) => ({ clue: pairClue(k, p, true).text, ans: p.term })), names: shuffle(parts.map((p) => p.term)) };
 }
-const aiQ = (q) => ({ topic: q.topic, html: esc(q.q), opts: shuffle([...q.choices]), ans: q.choices[q.answer], why: q.why, imp: q.important ? 1 : 0 });
+const aiQ = (q) => ({ qid: q.id, batch: q.batch || null, topic: q.topic, html: esc(q.q), opts: shuffle([...q.choices]), ans: q.choices[q.answer], why: q.why, imp: q.important ? 1 : 0 });
 const COUNTS_AT = 0.8; // a quit round counts toward the streak once it's 80% done
 
 // ---------- lessons + reviews ----------
@@ -4570,10 +4570,65 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
 });
 
 // ---------- practice exam ----------
+// ---------- ❌ Questions I got wrong (practice exam) ----------
+// Every practice-exam question you miss is kept here (by batch), until YOU remove it. Look them over or retake just these.
+const plainQ = (html) => String(html || "").replace(/<span class="sub">/g, " (").replace(/<\/span>/g, ")").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+const missKey = (q) => q.mk || (q.qid ? "q:" + q.qid : `c:${q.k?.id || ""}:${plainQ(q.html).slice(0, 80)}`);
+async function examMissSave(id, graded) {
+  let f; try { f = await api(`/fc/${id}`); } catch { return null; }
+  const bank = Array.isArray(f.miss) ? f.miss : [], byK = new Map(bank.map((m) => [m.k, m])), T = todayStr();
+  for (const g of graded) {
+    const q = g.q, key = missKey(q), m = byK.get(key);
+    if (!g.ok) {
+      const pick = g.pick !== null ? q.opts[g.pick] : null;
+      if (m) Object.assign(m, { n: m.n + 1, last: T, pick, right: 0 });
+      else { const e = { k: key, q: plainQ(q.html), opts: [...q.opts], ans: q.ans, why: q.why || (q.k ? `${q.k.term}: ${q.k.simple || ""}` : ""), topic: q.topic || "General", batch: q.batch || "Original", n: 1, last: T, pick, right: 0, imp: q.imp ? 1 : 0 }; bank.push(e); byK.set(key, e); }
+    } else if (m) m.right = (m.right || 0) + 1;
+  }
+  try { return (await api(`/fc/${id}/miss`, { method: "POST", body: { miss: bank } })).miss; } catch { return bank; }
+}
+const missToQ = (m) => ({ mk: m.k, topic: m.topic, batch: m.batch, html: esc(m.q), opts: shuffle([...m.opts]), ans: m.ans, why: m.why, imp: m.imp });
+route(/^\/exam\/([\w-]+)\/missed$/, async (id) => {
+  setCurClass(id);
+  let d, bank = []; const here = location.hash;
+  try { d = await loadCourse(id); bank = (await api(`/fc/${id}`)).miss || []; } catch (e) { toast(e.message); return go("/"); }
+  if (location.hash !== here) return;
+  let pick = store.get("sm-miss-batch-" + id, "all"), sort = store.get("sm-miss-sort", "most");
+  const save = async () => { try { bank = (await api(`/fc/${id}/miss`, { method: "POST", body: { miss: bank } })).miss; } catch (e) { toast(e.message); } };
+  const draw = () => {
+    if (location.hash !== here) return;
+    const names = [...new Set(bank.map((m) => m.batch || "Original"))].sort((a, b) => (a === "Original" ? -1 : b === "Original" ? 1 : a.localeCompare(b)));
+    if (pick !== "all" && !names.includes(pick)) pick = "all";
+    const list = bank.filter((m) => pick === "all" || (m.batch || "Original") === pick).sort((a, b) => (sort === "most" ? b.n - a.n || (b.last > a.last ? 1 : -1) : b.last > a.last ? 1 : b.last < a.last ? -1 : b.n - a.n));
+    const chip = (v, label, n) => `<button type="button" class="ochip ${pick === v ? "on" : ""}" data-pk="${esc(v)}">${label} <small>${n}</small></button>`;
+    app.innerHTML = `${topbar(`/exam/${id}`)}<div class="stack">
+      <div>${classTag(d.course)}<h1 style="margin-top:6px">❌ Questions I got wrong</h1>
+        <p class="muted small" style="margin:2px 0 0">Every practice-exam question you missed stays here until you remove it. Look them over, or retake just these.</p></div>
+      ${bank.length ? `
+      <div class="ochips">${chip("all", "All", bank.length)}${names.map((b) => chip(b, b === "Original" ? "📘 Original" : esc(b), bank.filter((m) => (m.batch || "Original") === b).length)).join("")}</div>
+      <div class="spread"><div class="seg">${[["most", "Most missed"], ["new", "Newest"]].map(([v, t]) => `<button type="button" data-so="${v}" aria-pressed="${sort === v}">${t}</button>`).join("")}</div></div>
+      <button class="btn primary block" id="mq-go">📝 Retake ${list.length === bank.length ? "all" : "these"} ${plural(list.length, "question")}</button>
+      ${list.map((m) => `<div class="card stack mqcard" style="gap:8px">
+        <div class="spread"><span class="pill">${m.batch === "Original" ? "📘 Original" : esc(m.batch)}${m.imp ? " · ⭐" : ""}</span><span class="small ${m.n > 1 ? "mqbad" : "muted"}">Missed ${m.n}×${m.right ? ` · ✓ right ${m.right}× since` : ""}</span></div>
+        <p class="prompt" style="font-size:17px;margin:0">${esc(m.q)}</p>
+        <ul class="mqopts">${m.opts.map((o) => `<li class="${o === m.ans ? "ok" : o === m.pick ? "no" : ""}">${o === m.ans ? "✓ " : o === m.pick ? "✗ " : ""}${esc(o)}</li>`).join("")}</ul>
+        ${m.why ? `<p class="small muted" style="margin:0">${esc(m.why)}</p>` : ""}
+        <button class="btn sm ${m.right ? "primary" : ""}" data-rm="${esc(m.k)}">✓ I've got it, remove</button></div>`).join("")}`
+      : `<div class="card"><p style="margin:0">Nothing here yet. 🎉 When you miss a question on a practice exam, it shows up here so you can go over it.</p></div>`}
+    </div>`;
+    app.querySelectorAll("[data-pk]").forEach((b) => (b.onclick = () => { pick = b.dataset.pk; store.set("sm-miss-batch-" + id, pick); draw(); }));
+    app.querySelectorAll("[data-so]").forEach((b) => (b.onclick = () => { sort = b.dataset.so; store.set("sm-miss-sort", sort); draw(); }));
+    app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => { bank = bank.filter((m) => m.k !== b.dataset.rm); draw(); toast("Removed. Nice."); await save(); }));
+    const gob = app.querySelector("#mq-go"); if (gob) gob.onclick = () => { store.set("sm-exam-missrun-" + id, list.map((m) => m.k)); go(`/exam/${id}`); };
+  };
+  draw();
+});
 route(/^\/exam\/([\w-]+)$/, async (id) => {
   setCurClass(id);
-  let d;
+  let d, bank = [];
   try { d = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  try { bank = (await api(`/fc/${id}`)).miss || []; } catch {}
+  const missRun = store.get("sm-exam-missrun-" + id, null); store.del("sm-exam-missrun-" + id);
   const learnedTopics = new Set(d.cards.filter((k) => isLearned(d, k)).map((k) => k.topic));
   const topics = [...new Set(d.cards.map((k) => k.topic))];
   const hasImp = d.cards.some((k) => k.important) || d.questions.some((q) => q.important);
@@ -4631,6 +4686,7 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
             ${cov ? `<p class="muted small" style="margin:0">${cov}${p.qs.length ? ` Includes ${plural(p.qs.length, "exam-style question")}.` : ""}</p>` : ""}
           </div></details>
       </div>
+      ${bank.length ? `<a class="xmissbtn" href="#/exam/${id}/missed"><span>❌</span><span class="grow"><b>Questions I got wrong</b><small>Look them over or retake just those, by batch</small></span><span class="no-badge">${bank.length}</span></a>` : ""}
       <a class="btn block" href="#/more/${id}?from=exam">➕ Add more questions</a></div>`;
     app.querySelector("details.xmore").ontoggle = (e) => (S.more = e.target.open);
     const imp = app.querySelector("#e-imp"); if (imp) imp.onchange = () => { S.only = imp.checked ? "important" : "mix"; store.set("sm-exam-only-" + id, S.only); setup(); };
@@ -4669,6 +4725,7 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
     const cardQs = picked.map((k, j) => (isPair(k) ? pairQ(d, k) : [meaningQ, exampleQ, termQ, tfQ][j % 4](d, k)));
     return shuffle(ai.concat(cardQs));
   };
+  let missMode = false;
   const runQs = (qs) => {
     const answers = new Array(qs.length).fill(null);
     const endAt = S.timer ? Date.now() + qs.length * 60e3 : 0;
@@ -4720,6 +4777,8 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
       const byTopic = {};
       graded.forEach((g) => { const t = g.q.topic || "General"; byTopic[t] ||= { r: 0, n: 0 }; byTopic[t].n++; if (g.ok) byTopic[t].r++; });
       const missCards = [...new Set(graded.filter((g) => !g.ok && g.q.k).map((g) => g.q.k.id))];
+      examMissSave(id, graded).then((b) => { if (b) bank = b; });
+      const gotNow = missMode ? graded.filter((g) => g.ok).map((g) => g.q.mk) : [];
       MISSES.set(id, missCards);
       saveMissed(d, missCards, []);
       const before = await saveRound({ course_id: id, kind: "exam", xp: score * 5 + (pct === 100 ? 20 : 0), exam: { score, total: qs.length },
@@ -4738,15 +4797,24 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
           ${g.pick !== null ? `<p class="small" style="color:var(--bad)">✗ You said: ${esc(g.q.opts[g.pick])}</p>${(() => { const w = whatPicked(d, g.q.opts[g.pick], g.q.ans); return w ? `<p class="small muted">${w.isWord ? `<b>${esc(w.term)}</b> means: ${esc(w.simple)}` : `That's the meaning of <b>${esc(w.term)}</b>.`}</p>` : ""; })()}` : `<p class="small muted">You said you didn't know</p>`}
           <p class="small" style="color:var(--good)">✓ ${esc(g.q.ans)}</p>${falseFix(d, g.q)}
           ${g.q.why || g.q.k ? `<p class="small muted">${esc(g.q.why || (g.q.k.term + ": " + g.q.k.simple))}</p>` : ""}</div>`).join("")}` : ""}
+        ${gotNow.length ? `<button class="btn primary block" id="r-rmgot">✓ Remove the ${plural(gotNow.length, "question")} I got right from my wrong list</button>` : ""}
+        ${graded.some((g) => !g.ok) ? `<a class="btn block" href="#/exam/${id}/missed">❌ See all my wrong questions</a>` : ""}
         <div class="row"><button class="btn grow" id="r-again">Practice again</button><a class="btn grow" href="#/c/${id}">Done</a></div>
         <a class="btn block" href="#/more/${id}?from=exam">➕ Add more practice questions or words</a>
       </div>`;
       chime("win"); confetti(pct >= 80 ? 1.4 : 0.6);
       if ($("r-miss")) $("r-miss").onclick = () => go(`/s/${id}/misses`);
+      if ($("r-rmgot")) $("r-rmgot").onclick = async (e) => {
+        e.target.disabled = true; let f; try { f = await api(`/fc/${id}`); } catch (er) { e.target.disabled = false; return toast(er.message); }
+        const keep = (f.miss || []).filter((m) => !gotNow.includes(m.k));
+        try { bank = (await api(`/fc/${id}/miss`, { method: "POST", body: { miss: keep } })).miss; } catch (er) { e.target.disabled = false; return toast(er.message); }
+        e.target.textContent = "✓ Removed"; toast(`Removed ${plural(gotNow.length, "question")}. Nice work.`);
+      };
       $("r-again").onclick = setup;
     };
     show();
   };
+  if (missRun?.length) { const ms = bank.filter((m) => missRun.includes(m.k)); if (ms.length) { missMode = true; return runQs(shuffle(ms.map(missToQ))); } }
   setup();
 });
 

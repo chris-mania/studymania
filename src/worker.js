@@ -5,7 +5,7 @@ import { social, shareCoins, SOCIAL_TABLES_DELETE } from "./social.js";
 import { library, sharedUpdates, LIBRARY_TABLES_DELETE } from "./library.js";
 import { talks, talkList, TALK_TABLES_DELETE } from "./talks.js";
 import { newPet, cleanPet, stageOf, petEdit, shopBuy, STARTER_POINTS } from "../public/pet.mjs";
-import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP } from "../public/shared.mjs";
+import { addDays, daysBetween, isDay, nextReview, summarize, mergeBest, mastery, addHist, pullDue, cleanCard, cleanQuestion, weekStart, secondReminderHour, mergeMissed, fcEvent, FC, lessonCoins, fcCustom, openClean, openEvent, OPENXP, missClean } from "../public/shared.mjs";
 
 const SESSION_DAYS = 60;
 const MAX_CARDS_PER_COURSE = 800;
@@ -735,16 +735,21 @@ async function api(req, env, url) {
   }
 
   // Flashcards: your spot (saved to the account so it follows you to any device) and the XP rules (fcEvent).
-  const fm = path.match(/^\/fc\/([\w-]+)(\/custom|\/open)?$/);
+  const fm = path.match(/^\/fc\/([\w-]+)(\/custom|\/open|\/miss)?$/);
   if (fm) {
     const course = await ownCourse(env, fm[1], user.id);
     if (!course) return err("That subject wasn't found.", 404);
-    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open, open_state, open_rec FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
+    const row = await env.DB.prepare("SELECT state, state_ts, rec, custom, open, open_state, open_rec, miss FROM flashcards WHERE user_id = ? AND course_id = ?").bind(user.id, course.id).first();
     let rec = null; try { rec = JSON.parse(row?.rec || "null"); } catch {}
     const xpToday = rec?.day === day ? rec.xp + (rec.bonus || 0) : 0;
     let orec = null; try { orec = JSON.parse(row?.open_rec || "null"); } catch {}
     const openToday = () => (orec?.day === day ? orec.xp : 0);
-    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [], open_state: row?.open_state ? JSON.parse(row.open_state) : null, open_xp: openToday(), open_cap: OPENXP.CAP });
+    if (method === "GET") return json({ state: row?.state ? JSON.parse(row.state) : null, ts: row?.state_ts || 0, xp_today: xpToday, cap: FC.CAP, custom: row?.custom ? JSON.parse(row.custom) : null, open: row?.open ? JSON.parse(row.open) : [], open_state: row?.open_state ? JSON.parse(row.open_state) : null, open_xp: openToday(), open_cap: OPENXP.CAP, miss: row?.miss ? JSON.parse(row.miss) : [] });
+    if (fm[2] === "/miss" && method === "POST") { // ❌ practice-exam questions you got wrong
+      const list = missClean((await readBody(req)).miss);
+      await env.DB.prepare("INSERT INTO flashcards (user_id, course_id, miss) VALUES (?, ?, ?) ON CONFLICT(user_id, course_id) DO UPDATE SET miss = excluded.miss").bind(user.id, course.id, JSON.stringify(list)).run();
+      return json({ miss: list });
+    }
     if (fm[2] === "/open" && method === "POST") { // Open-ended questions for this class
       const ob = await readBody(req), list = openClean(ob.open);
       const os = ob.state && Array.isArray(ob.state.q) ? JSON.stringify({ q: ob.state.q.slice(0, 300).map((x) => String(x).slice(0, 50)), done: +ob.state.done || 0, total: +ob.state.total || 0 }) : null;

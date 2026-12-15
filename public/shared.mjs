@@ -490,3 +490,13 @@ export function openEvent(rec, day, ev, now) {
   }
   return { rec, delta, note };
 }
+
+// ❌ Practice-exam questions you got wrong (kept until you remove them). Shared by the server and the guest copy.
+export function missClean(list) {
+  const s = (v, n) => String(v ?? "").slice(0, n);
+  return (Array.isArray(list) ? list : []).slice(0, 400).map((m) => m && typeof m === "object" && m.k && m.q ? {
+    k: s(m.k, 120), q: s(m.q, 900), opts: (Array.isArray(m.opts) ? m.opts : []).slice(0, 5).map((o) => s(o, 400)), ans: s(m.ans, 400), why: s(m.why, 600),
+    topic: s(m.topic, 80), batch: s(m.batch, 40) || "Original", n: Math.max(1, Math.min(999, parseInt(m.n, 10) || 1)), last: s(m.last, 10),
+    pick: m.pick == null ? null : s(m.pick, 400), right: Math.max(0, Math.min(999, parseInt(m.right, 10) || 0)), imp: m.imp ? 1 : 0,
+  } : null).filter((m) => m && m.opts.length >= 2);
+}
