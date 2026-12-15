@@ -1689,3 +1689,9 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .tdiff u{text-decoration-color:var(--bad);text-decoration-thickness:2px;text-underline-offset:3px;color:var(--bad-deep)}
 .tcmp .small{margin:2px 0 0;font-size:15px}
 .tbefore{margin-top:10px;padding:8px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:15px;line-height:1.45}.tbefore .lbl{display:block;font:700 11px var(--body);letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px}
+.lesson .go .redo{display:block;font-size:11.5px;font-weight:700;color:var(--accent-text);margin-top:2px}
+.fcfrontdef{font-size:19px;line-height:1.45;font-weight:600;text-align:center}
+.morebig{border:2px solid var(--accent);background:var(--accent-soft);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.mb-h{font-size:19px;font-weight:900;letter-spacing:.02em;color:var(--accent-text)}
+.mb-sub{margin:0;font-size:14px;color:var(--fg)}
+.morebig textarea{width:100%;font-size:15px}

@@ -1729,6 +1729,8 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
     if (S.step === 1) body = `
       <a class="talkswitch" href="#/talk/new">🎤 Practicing a presentation instead? <b>Switch</b></a>
       <h1>New subject</h1>
+      ${GUEST ? "" : S.shared ? `<div class="notice ok">📚 Using the shared set <b style="display:inline">${esc(S.shared.title || "")}</b>${S.shared.by ? ` by @${esc(S.shared.by)}` : ""}. Set your exam date below, then tap Next. <button type="button" class="linkbtn" id="a-unlib">Don't use it</button></div>`
+        : `<button type="button" class="libcta" id="a-lib"><span>📚 <b>Someone may have shared this class already</b><small>Search shared sets by school or professor. Copy one in a tap: no AI, no prompt.</small></span><span class="opgo">›</span></button>`}
       <label class="field">What class or exam is it?<input id="a-name" value="${esc(S.name)}" placeholder="e.g. Supply Chain Midterm" maxlength="80"></label>
       ${planFormHTML(S.plan)}
       <div class="field" style="font-weight:700;font-size:15px">Color<div class="swatches">${Array.from({ length: COLORS }, (_, i) => `<button type="button" class="sw" aria-label="Color ${i + 1}" aria-pressed="${S.color === i}" data-c="${i}" style="background:${colorVar(i)}"></button>`).join("")}</div></div>
@@ -1736,7 +1738,6 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       <button class="btn ghost" id="a-sample">Or try a sample subject first</button>`;
     if (S.step === 2) body = `
       ${cram ? classTag(existing) : ""}
-      ${!existing && !GUEST ? `<button type="button" class="libcta" id="a-lib"><span>📚 <b>Someone may have shared this class already</b><small>Search shared sets by school or professor. Copy one in a tap: no AI, no prompt.</small></span><span class="opgo">›</span></button>` : ""}
       <div class="addhead">
         <h1>${cram ? "Add last-minute notes" : existing ? `Add notes to ${esc(existing.name)}` : "3 easy steps, then you're set"}</h1>
         ${cram ? "" : `<div class="addchips"><span>5 min total</span><span>${existing ? "Adds to this class" : "Once per class"}</span><span class="good">Saved forever</span></div>`}
@@ -1794,7 +1795,9 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       const keepName = () => (S.name = $("a-name").value);
       wirePlanForm(app, S.plan, () => { keepName(); const y = scrollY; draw(); scrollTo(0, y); });
       app.querySelectorAll(".sw").forEach((b) => (b.onclick = () => { keepName(); S.color = +b.dataset.c; draw(); }));
-      $("a-next").onclick = () => { keepName(); S.name = S.name.trim(); if (!S.name) { $("a-name").focus(); return toast("Give it a name first."); } const pr = planProblem(S.plan); if (pr) return toast(pr); S.step = 2; draw(); };
+      $("a-next").onclick = () => { keepName(); S.name = S.name.trim(); if (!S.name) { $("a-name").focus(); return toast("Give it a name first."); } const pr = planProblem(S.plan); if (pr) return toast(pr); S.step = S.shared && S.parsed ? 3 : 2; draw(); };
+      if ($("a-lib")) $("a-lib").onclick = () => { keepName(); librarySheet(S.name, (r) => { S.parsed = setParsed(r.data); S.shared = { id: r.set.id, open: r.data.open || [], by: r.set.owner, title: r.set.title }; S.skip = new Set(); if (!S.name.trim()) S.name = r.set.title || r.data.subject || ""; draw(); }); };
+      if ($("a-unlib")) $("a-unlib").onclick = () => { keepName(); S.parsed = null; S.shared = null; draw(); };
       $("a-sample").onclick = async () => {
         try {
           const s = await (await fetch("/sample.json")).json();
@@ -1811,13 +1814,12 @@ route(/^\/add(?:\/([\w-]+))?(\/cram)?$/, (addTo, cramFlag) => {
       };
       app.querySelectorAll("[data-test]").forEach((b) => (b.onclick = () => { S.test = b.dataset.test; store.set(testKey, S.test); draw(); }));
       $("a-next").onclick = () => { S.step = 3; draw(); };
-      if ($("a-lib")) $("a-lib").onclick = () => librarySheet(S.name, (r) => { S.parsed = setParsed(r.data); S.shared = { id: r.set.id, open: r.data.open || [], by: r.set.owner, title: r.set.title }; S.skip = new Set(); S.step = 3; draw(); });
       if ($("a-back")) $("a-back").onclick = () => { S.step = 1; draw(); };
     }
     if (S.step === 3) {
       const ta = $("a-paste"); ta.value = S.raw;
       ta.oninput = () => { S.raw = ta.value; if (S.parsed) { S.parsed = null; draw(); $("a-paste").focus(); } };
-      $("a-back").onclick = () => { S.step = 2; S.parsed = null; draw(); };
+      $("a-back").onclick = () => { if (S.shared) { S.step = 1; return draw(); } S.step = 2; S.parsed = null; draw(); };
       if ($("a-check")) $("a-check").onclick = () => {
         try { S.raw = ta.value; S.parsed = parseReply(ta.value); S.skip = new Set(); S.showWords = false; draw(); }
         catch (e) { $("a-err").textContent = e.message; $("a-err").hidden = false; }
@@ -1951,19 +1953,7 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
           : `<div class="pauserow"><span class="muted small">Want to focus on another class?</span><button class="btn sm" id="c-pause" data-on="1">⏸️ Pause daily lessons</button></div>`}
         ${d.exams.length ? `<p class="muted small">Practice exams: ${d.exams.slice(0, 4).map((e) => `<b style="color:var(--fg)">${Math.round((e.score / e.total) * 100)}%</b> ${niceDate(e.day).replace(/^\w+, /, "")}`).join(" · ")}</p>` : ""}
       </div>
-      <div class="card stack">
-        <div><div class="kicker">Cram & review</div><p class="muted small" style="margin-top:2px">Only ${esc(c.name)} words. Anything you miss gets saved to your missed words.</p></div>
-        <div class="cramgrid">
-          <a class="cramtile" href="#/cram/${c.id}/rapid"><i>⚡</i><b>Rapid fire</b><span>Every word, weakest first</span></a>
-          <a class="cramtile" href="#/cards/${c.id}"><i>🃏</i><b>Flashcards</b><span>Flip, got it or still learning</span></a>
-          <a class="cramtile" href="#/games/${c.id}"><i>🎮</i><b>Games</b><span>Falling Words · Match Rush · Sort It · T/F Blitz</span></a>
-          ${(() => { const hn = hardList(d).filter((x) => x.lv !== "gotit").length; return `<a class="cramtile ${hn ? "hot" : "off"}" href="#/hard/${c.id}?from=c"><i>🔥</i><b>Hard words</b><span>${hn ? `${hn} to work on` : "None yet"}</span></a>`; })()}
-          <button class="cramtile ${due ? "" : "off"}" id="c-review"><i>🔁</i><b>Review</b><span>${due ? `${due} due` : "Nothing due"}</span></button>
-          <button class="cramtile" id="c-exam"><i>📝</i><b>Practice exam</b><span>Like the real test</span></button>
-          <a class="cramtile" href="#/add/${c.id}"><i>➕</i><b>Add more</b><span>New notes or slides</span></a>
-          <a class="cramtile" href="#/important/${c.id}${d.cards.some((k) => k.important) || d.questions.some((q) => q.important) ? "" : "/add"}"><i>⭐</i><b>Important</b><span>${d.cards.some((k) => k.important) ? `${plural(d.cards.filter((k) => k.important).length, "word")} marked` : "From your teacher's review"}</span></a>
-        </div>
-      </div>
+      ${(() => { const sm = ME.courses.find((x) => x.id === c.id); return sm ? `<div class="stack" style="gap:8px"><div class="kicker" style="color:var(--rev)">Study &amp; Games</div>${studyGrid(sm, c.exam_date ? daysUntil(c.exam_date) : null)}</div>` : ""; })()}
       <a class="fixbtn" href="#/fix/${c.id}"><span>🔧 <b>Fix wrong info</b><small>Check your words against your real notes</small></span><span aria-hidden="true">›</span></a>
       <h3>Lessons</h3>
       <p class="muted small" style="margin-top:-6px"><b>✓</b> marks a lesson you already know. <b>✎ Edit</b> opens a lesson's words so you can remove any you don't need (nothing is deleted until you choose). Your plan re-adjusts either way.</p>
@@ -1972,7 +1962,7 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
         return `${newBatch ? `<div class="spread" style="margin-top:4px"><div class="kicker" style="color:var(--muted)">Added ${niceDate(l.batch)}</div><button class="btn ghost small danger delbatch" data-b="${esc(l.batch)}">Delete all from this day</button></div>` : ""}
         <div class="lesson ${lessonDone(d, l) ? "done" : ""} ${l === nextL ? "next" : ""}">
           <span class="num">${lessonDone(d, l) ? "✓" : l.n}</span>
-          <button class="go" data-n="${l.n}"><b>${esc(l.topic)}${l.part ? ` <span class="muted" style="display:inline;font-weight:400">part ${l.part}</span>` : ""}</b><span>${l.cards.map((k) => esc(k.term)).join(" · ")}</span></button>
+          <button class="go" data-n="${l.n}"><b>${esc(l.topic)}${l.part ? ` <span class="muted" style="display:inline;font-weight:400">part ${l.part}</span>` : ""}</b><span>${l.cards.map((k) => esc(k.term)).join(" · ")}</span>${lessonDone(d, l) ? `<small class="redo">↺ Tap to do it again</small>` : ""}</button>
           <button class="chk" role="checkbox" aria-checked="${lessonDone(d, l)}" aria-label="Mark lesson ${l.n} as already studied" data-n="${l.n}">✓</button>
           <button class="editlesson dellesson" aria-label="Edit lesson ${l.n}: see its words and remove any" data-n="${l.n}">✎ Edit</button>
         </div>`;
@@ -2008,8 +1998,6 @@ route(/^\/c\/([\w-]+)$/, async (id) => {
     };
     if ($("c-unfinish")) $("c-unfinish").onclick = () => setFinished(false);
     if ($("c-newexam")) $("c-newexam").onclick = async () => { if (c.archived) await setFinished(false); $("c-plan").click(); toast("Set the new exam date, then add your new notes."); };
-    $("c-review").onclick = () => (due ? go(`/s/${id}/review/all`) : toast("Nothing due yet. Try rapid fire instead."));
-    $("c-exam").onclick = () => go(`/exam/${id}`);
     $("c-plan").onclick = () => planSheet(c, draw);
     if ($("c-alldone")) $("c-alldone").onclick = async () => {
       try { await api(`/courses/${id}`, { method: "PATCH", body: { notes_done: 1 } }); c.notes_done = 1; await loadMe(); toast("Got it. Your plan now uses just what you have."); draw(); } catch (e) { toast(e.message); }
@@ -2562,13 +2550,20 @@ function mixPick(d, n, list = d.cards) {
   while (out.length < n && (w.length || r.length)) out.push((w.length && (Math.random() < 0.6 || !r.length) ? w : r).shift());
   return out;
 }
+// "Random": any word, shuffled. Words you just saw go to the back so it keeps moving through the WHOLE set
+// instead of repeating the same ones (once you've seen most of them, it starts over).
+function randomPick(d, n, list) {
+  const shown = store.get(shownKey(d), []), at = Object.fromEntries(shown.map((x, i) => [x, i + 1]));
+  const fresh = shuffle(list.filter((k) => !at[k.id])), old = list.filter((k) => at[k.id]).sort((a, b) => at[a.id] - at[b.id]);
+  return fresh.concat(old).slice(0, n);
+}
 // Games: "hard" = your hardest words first (missed, then lowest score, then not learned yet);
 // "mix" = every word using the normal mix (mostly weak words, rotating through all the others).
 const gameWordsKey = (id) => "sm-gwords-" + id;
 function gamePick(d, n, list) {
-  if (store.get(gameWordsKey(d.course.id), "mix") !== "hard") return mixPick(d, n, list);
+  if (store.get(gameWordsKey(d.course.id), "mix") !== "hard") { const r = randomPick(d, n, list); markShown(d, r); return r; }
   const missed = new Set(missedList(d)), shown = store.get(shownKey(d), []), recent = new Set(shown.slice(-6));
-  const rank = (k) => (missed.has(k.id) ? -10 : 0) + (isLearned(d, k) ? need(d, k) : 25) + (recent.has(k.id) ? 2 : 0) + Math.random() * 1.2;
+  const rank = (k) => (missed.has(parentId(k)) ? -10 : 0) + (isLearned(d, k) ? need(d, k) : 25) + (recent.has(k.id) ? 2 : 0) + Math.random() * 1.2;
   return list.map((k) => [rank(k), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, n);
 }
 // When you pick a wrong answer: what YOUR pick actually means, so you can see the difference.
@@ -2635,6 +2630,117 @@ route(/^\/hard\/([\w-]+)$/, async (id) => {
   draw();
 });
 
+// The Study & Games buttons. Same grid on the Study & Games screen and on each class page.
+function studyGrid(c, n) {
+  const id = c.id;
+  const opt = (href, cls, icon, title, sub, badge) => `<a class="needopt ${cls}" href="#${href}"><span class="no-icon" aria-hidden="true">${icon}</span><div class="grow"><b>${title}</b><span>${sub}</span></div>${badge ? `<span class="no-badge">${badge}</span>` : `<span class="go-arrow">›</span>`}</a>`;
+  return `<div class="needgrid">
+    ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest")}
+    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
+    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
+    ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
+    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
+    ${opt(`/more/${id}`, "o-more", "➕", "More practice", "More questions or words, the way you want")}
+    ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
+    ${c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : ""}
+    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
+    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
+
+    ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
+    </div>`;
+}
+// ---------- ➕ More practice: more exam questions and/or more words, made the way YOU want ----------
+// You tell your AI what you want (harder, more situations, more concepts...). Words you already have aren't repeated.
+const MORE_CHIPS = [
+  ["harder", "🔥 Harder", "Make them HARDER: tricky, close answer choices that make me really think."],
+  ["situations", "🎬 Situations", "Lots of real-life SITUATIONS: describe a short scenario and ask which term, concept or idea it shows (like my teacher does on the exam)."],
+  ["concepts", "🧠 More concepts", "Focus on the big CONCEPTS and how they connect, not just definitions."],
+  ["examples", "💡 More examples", "Use lots of concrete EXAMPLES."],
+  ["compare", "⚖️ Compare", "Questions that COMPARE similar ideas so I learn the difference."],
+];
+function morePrompt(raw, S) {
+  const words = raw.cards.map((k) => `- ${k.topic ? `[${k.topic}] ` : ""}${k.term}${isPair(k) ? ` (covers: ${k.parts.map((p) => p.term).join(", ")})` : ""}`).join("\n");
+  const haveQs = raw.questions.slice(-80).map((q) => `- ${String(q.question).slice(0, 110)}`).join("\n");
+  const topics = [...new Set(raw.cards.map((k) => k.topic).filter(Boolean))];
+  const sp = window.STUDY_PROMPT || "", a = sp.indexOf("CARD FIELDS"), b = sp.indexOf("EXAM QUESTIONS");
+  const fields = a > 0 && b > a ? sp.slice(a, b).trim() : "";
+  const wantQ = S.what !== "words", wantW = S.what !== "questions";
+  const asks = MORE_CHIPS.filter(([k]) => S.chips.has(k)).map(([, , t]) => `- ${t}`);
+  return `I study "${raw.course.name}" with an app called Study Mania. I want MORE practice${wantQ ? ` (about ${S.n} new multiple-choice exam questions)` : ""}${wantQ && wantW ? " and" : ""}${wantW ? ` (about ${S.n} new words I don't have yet)` : ""}.
+
+WHAT I WANT (follow this first, it matters most):
+${S.note.trim() ? S.note.trim() : "(nothing extra, just more good practice)"}
+${asks.join("\n")}
+
+If my notes, slides or a study guide are attached or earlier in this chat, use them. Otherwise use my word list below plus normal course knowledge for this class.
+
+MY WORDS (don't add these again):
+${words}
+${haveQs ? `\nQUESTIONS I ALREADY HAVE (don't repeat these, make new ones):\n${haveQs}\n` : ""}
+${wantQ ? `HOW TO WRITE THE QUESTIONS (important)
+- Write them like a real professor's exam. Mix: "Which term describes this situation?" (a short, specific real-life scenario), "What would happen if...", applying an idea, comparing two close ideas.
+- THE ANSWER CHOICES MUST GO TOGETHER. All 4 choices come from the same topic and are things a student could actually mix up (for example 4 related terms from my list), never random unrelated words. A student who only half-knows it should find it hard to pick.
+- All 4 choices about the same length and equally specific. The right one must NOT be the longest or the only detailed one. Vary which position the right answer is in.
+- Exactly one choice is correct. Check that before you finish.
+- "why": one sentence on why the right answer fits and why the closest wrong one doesn't.
+- "topic": one of my topics when it fits: ${topics.join(", ") || "(none yet)"}.
+` : ""}${wantW ? `HOW TO WRITE NEW WORDS
+- Only terms that are NOT already in my list (not even with different wording). Real terms from this class that would likely be on the exam.
+- Fill every card field below.
+
+${fields}
+` : ""}
+HOW TO REPLY (an app reads it automatically, so the format must be exact)
+- ONE code block that starts with \`\`\`json and ends with \`\`\`. Nothing before or after it.
+- Valid JSON: straight double quotes, no trailing commas, no line breaks inside text. Inside text use ' instead of ".
+\`\`\`json
+{"cards":[${wantW ? `{"topic":"","term":"","full":"","definition":"","simple":"","example":"","scenario":"","hook":"","answer":"","traps":["","",""],"confuse":"","related":[],"formula":"","question":"","parts":[]}` : ""}],
+"questions":[${wantQ ? `{"topic":"","question":"","choices":["","","",""],"answer":"exact text of the right choice","why":""}` : ""}]}
+\`\`\``;
+}
+route(/^\/more\/([\w-]+)$/, async (id) => {
+  setCurClass(id);
+  let raw; try { raw = await loadCourse(id); } catch (e) { toast(e.message); return go("/"); }
+  const here = location.hash, S = { what: store.get("sm-more-what", "questions"), n: 20, chips: new Set(store.get("sm-more-chips", ["situations"])), note: store.get("sm-more-note-" + id, "") };
+  const back = new URLSearchParams(location.hash.split("?")[1] || "").get("from") === "exam" ? `/exam/${id}` : `/study/${id}`;
+  const draw = () => {
+    if (location.hash !== here) return;
+    const seg = (name, vals, cur) => `<div class="seg wrap">${vals.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${String(cur) === String(v)}">${t}</button>`).join("")}</div>`;
+    app.innerHTML = `${topbar(back)}<div class="stack">
+      <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">➕ More practice</div><h1 style="margin-top:4px">Get more, your way</h1>
+      <p class="muted small" style="margin:2px 0 0">Your own AI makes new practice that fits what you want. Nothing you already have gets repeated.</p></div>
+      <div class="field" style="font-weight:700;font-size:15px">What do you want more of?${seg("w", [["questions", "📝 Exam questions"], ["words", "📚 Words"], ["both", "Both"]], S.what)}</div>
+      <div class="field" style="font-weight:700;font-size:15px">About how many?${seg("n", [[10, "10"], [20, "20"], [30, "30"]], S.n)}</div>
+      <div class="morebig"><div class="mb-h">✍️ TELL THE AI WHAT YOU WANT</div>
+        <p class="mb-sub">Harder? More like your teacher's questions? More of one topic? Say it here and it goes right into the prompt.</p>
+        <div class="ochips hardchips">${MORE_CHIPS.map(([k, t]) => `<button class="ochip ${S.chips.has(k) ? "on" : ""}" data-c="${k}">${t}</button>`).join("")}</div>
+        <textarea id="m-note" rows="4" placeholder="e.g. Make it harder. My teacher gives a situation and you pick which term it is, and the choices are all similar terms. More on Chapter 4.">${esc(S.note)}</textarea></div>
+      <button class="btn primary block" id="m-copy">📋 Copy prompt</button>
+      <p class="muted small" style="margin:-4px 0 0">Paste it into ChatGPT, Claude or Gemini. Best: the same chat where you made this class, or attach your notes or study guide.</p>
+      <div class="card stack"><b>Paste the AI's whole reply</b>
+        <textarea id="m-paste" rows="5" placeholder='It starts with {"cards":'></textarea>
+        <button class="btn primary block" id="m-add">Add it</button></div>
+    </div>`;
+    const ta = app.querySelector("#m-note"); ta.oninput = () => { S.note = ta.value; store.set("sm-more-note-" + id, S.note); };
+    app.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { S.what = b.dataset.w; store.set("sm-more-what", S.what); draw(); }));
+    app.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.n = +b.dataset.n; draw(); }));
+    app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const k = b.dataset.c; S.chips.has(k) ? S.chips.delete(k) : S.chips.add(k); store.set("sm-more-chips", [...S.chips]); draw(); }));
+    app.querySelector("#m-copy").onclick = async () => { const p = morePrompt(raw, S); try { await navigator.clipboard.writeText(p); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(p); } };
+    app.querySelector("#m-add").onclick = async (e) => {
+      let j; try { j = looseJSON(app.querySelector("#m-paste").value); } catch { return toast("That doesn't look like the AI's reply. Copy the whole reply and paste it here."); }
+      const have = new Set(raw.cards.map((k) => k.term.toLowerCase().trim()));
+      const cards = (Array.isArray(j.cards) ? j.cards : []).map(cleanCard).filter((c) => c && !have.has(c.term.toLowerCase().trim()));
+      const questions = (Array.isArray(j.questions) ? j.questions : []).map(cleanQuestion).filter(Boolean);
+      if (!cards.length && !questions.length) return toast("Nothing new found in that reply. Copy the AI's whole reply and paste it here.");
+      e.target.disabled = true;
+      try { await api(`/courses/${id}/cards`, { method: "POST", body: { cards, questions } }); delete courseCache[id]; await loadMe(); }
+      catch (er) { e.target.disabled = false; return toast(er.message); }
+      toast(`Added ${[questions.length && plural(questions.length, "question"), cards.length && plural(cards.length, "new word")].filter(Boolean).join(" and ")}.`);
+      go(questions.length ? `/exam/${id}` : `/c/${id}`);
+    };
+  };
+  draw();
+});
 // ---------- Study & Cram: pick the class, then what you need ----------
 route(/^\/study$/, () => {
   const cs = ME.courses.filter((c) => c.total).sort((a, b) => (a.exam_date || "9999").localeCompare(b.exam_date || "9999"));
@@ -2658,19 +2764,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
   app.innerHTML = `${topbar(multi ? "/study" : "/")}<div class="stack">
     <div>${classTag(c)}<div class="kicker" style="color:var(--rev)">Study &amp; Games${multi ? " · 2 of 2" : ""}</div><h1 style="margin-top:4px">What do you need?</h1></div>
     ${c.total - c.learned > 0 && ((n !== null && n >= 0 && n <= 2) || c.plan.phase === "review") ? opt(`/cram/${id}/new`, "o-new hot", "🆕", "New words", "Words you haven't learned yet, newest first. Card first, then a quick quiz", c.total - c.learned) : ""}
-    <div class="needgrid">
-    ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest")}
-    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
-    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
-    ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
-    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
-    ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
-    ${c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : ""}
-    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
-    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
-
-    ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
-    </div>
+    ${studyGrid(c, n)}
   </div>`;
 });
 
@@ -2678,7 +2772,7 @@ route(/^\/study\/([\w-]+)$/, (id) => {
 // All the words in one go (no rounds). "Still learning" sends the card back about 25% of the way down
 // what's left, and it doesn't count as done until you hit "Got it". New random order every time you start;
 // leave halfway and you can pick up where you were or restart in a new random order.
-const fcKey = (id) => `sm-fc-${id}`, fcOrderKey = (id) => `sm-fc-order-${id}`;
+const fcKey = (id) => `sm-fc-${id}`, fcOrderKey = (id) => `sm-fc-order-${id}`, fcSideKey = (id) => `sm-fc-side-${id}`;
 // Each flashcard's faces. "cu" = this person's flashcard-only changes ({hidden: [keys], edits: {key: {term, def, ex}}});
 // they never touch the lesson words themselves.
 const fcDeck = (d, cu, withHidden) => {
@@ -2891,6 +2985,7 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
         <div><span class="lbl">Order</span><div class="ochips">${chip("order", "topic", "By topic")}${chip("order", "az", "A–Z")}</div></div>
         <div><div class="spread"><span class="lbl">Words</span><button type="button" class="linkbtn" id="g-words">${showWords ? "Done" : "Choose words"}</button></div>
           <div class="small"><b>${kept}</b> of ${plural(n, "word")}${kept === n ? " (all of them)" : ""}</div>
+          ${raw.cards.some((k) => k.important) ? `<div class="ochips" style="margin-top:6px"><button type="button" class="ochip ${kept === n ? "on" : ""}" id="g-allw">All words</button><button type="button" class="ochip ${raw.cards.every((k) => !!k.important === !off.has(k.id)) ? "on" : ""}" id="g-imp">⭐ Important words only</button></div>` : ""}
           ${showWords ? `<div class="spread small" style="margin-top:8px"><button type="button" class="linkbtn" id="g-all">Check all</button><button type="button" class="linkbtn" id="g-none">Uncheck all</button></div>
             <div class="wlist">${[...new Set(raw.cards.map((k) => k.topic || "General"))].map((t) => `<div class="wtopic">${esc(t)}</div>${raw.cards.map((k) => ((k.topic || "General") === t ? `<label class="wrow"><input type="checkbox" data-w="${esc(k.id)}" ${off.has(k.id) ? "" : "checked"}><span><b>${esc(k.term)}</b><span class="muted small">${esc(k.simple || "")}</span></span></label>` : "")).join("")}`).join("")}</div>` : ""}
         </div>
@@ -2917,6 +3012,8 @@ route(/^\/guide\/([\w-]+)(\/view)?$/, async (id, view) => {
     on("#g-words", () => { showWords = !showWords; re(); });
     on("#g-all", () => { off.clear(); re(); });
     on("#g-none", () => { raw.cards.forEach((k) => off.add(k.id)); re(); });
+    on("#g-allw", () => { off.clear(); re(); });
+    on("#g-imp", () => { off.clear(); raw.cards.forEach((k) => { if (!k.important) off.add(k.id); }); re(); });
     const make = (btnSel, fn, ext, label) => on(btnSel, async () => {
       const btn = app.querySelector(btnSel); btn.disabled = true; btn.textContent = "Making it…";
       try { saveFile(await fn(), fname(ext)); } catch (e) { toast(e.message || "Couldn't make the file. Try again."); }
@@ -2989,10 +3086,11 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
   try { [raw, G] = await Promise.all([loadCourse(id), import("/guide.mjs")]); } catch (e) { toast(e.message || "Couldn't open this."); return go(`/guide/${id}`); }
   const here = location.hash, course = { name: raw.course.name, exam_date: raw.course.exam_date };
   const KEY = `sm-onepager-ai-${id}`;
-  let mode = store.get(`sm-onepager-mode-${id}`, null), pasted = "";
+  let mode = store.get(`sm-onepager-mode-${id}`, null), pasted = "", impOnly = store.get(`sm-onepager-imp-${id}`, false) && raw.cards.some((k) => k.important);
+  const src = () => (impOnly ? { ...raw, cards: raw.cards.filter((k) => k.important) } : raw);
   const result = () => {
     if (mode === "ai") { const j = store.get(KEY, null); return j ? { ...G.aiOnePager(course, j), dropped: 0 } : null; }
-    if (mode === "quick") return G.quickOnePager(course, raw.cards, raw.progress || {});
+    if (mode === "quick") return G.quickOnePager(course, src().cards, raw.progress || {});
     return null;
   };
   const fname = (ext) => `${(raw.course.name || "Study").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60)} one-pager.${ext}`;
@@ -3010,6 +3108,7 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
     app.innerHTML = `${topbar(`/guide/${id}`)}<div class="stack">
       <div>${classTag(raw.course)}<div class="kicker" style="color:var(--rev)">One-pager</div><h1 style="margin-top:4px">Make a one-pager</h1>
       <p class="muted opintro">One page with only the most important stuff: formulas, look-alikes and your weak spots. Great for a last look before the exam.</p></div>
+      ${raw.cards.some((k) => k.important) ? `<div><span class="lbl">Which words?</span><div class="ochips"><button type="button" class="ochip ${impOnly ? "" : "on"}" data-imp="0">All words</button><button type="button" class="ochip ${impOnly ? "on" : ""}" data-imp="1">⭐ Important words only (${raw.cards.filter((k) => k.important).length})</button></div></div>` : ""}
       <button class="opchoice ${mode === "quick" ? "on" : ""}" id="op-quick"><span class="no-icon" aria-hidden="true">⚡</span><span class="grow"><b>Quick one-pager</b><span>Instant, no extra work. Made from your words.</span></span></button>
       <button class="opchoice ${mode === "ai" ? "on" : ""}" id="op-ai"><span class="no-icon" aria-hidden="true">✨</span><span class="grow"><b>AI one-pager</b><span>Best quality, written by your AI. A little extra: copy a prompt into ChatGPT and paste the reply back.</span></span></button>
       ${mode === "ai" ? `<div class="card stack">
@@ -3030,8 +3129,9 @@ route(/^\/onepager\/([\w-]+)(\/view)?$/, async (id, view) => {
         <div><span class="lbl">Preview</span><div class="gprev">${G.html(R.B, { layout: "page" }, R.fit)}</div></div>` : ""}
     </div>`;
     on("#op-quick", () => { mode = "quick"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
+    app.querySelectorAll("[data-imp]").forEach((b) => (b.onclick = () => { impOnly = b.dataset.imp === "1"; store.set(`sm-onepager-imp-${id}`, impOnly); if (mode === "ai" && store.get(KEY, null)) toast("Copy the prompt again and paste the new reply to update your AI one-pager."); draw(); }));
     on("#op-ai", () => { mode = "ai"; store.set(`sm-onepager-mode-${id}`, mode); draw(); });
-    on("#op-copy", async () => { let extra = {}; try { extra = await api(`/fc/${id}`); } catch {} const t = onePagerPrompt(raw, extra); try { await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(t); } });
+    on("#op-copy", async () => { let extra = {}; try { extra = await api(`/fc/${id}`); } catch {} const t = onePagerPrompt(src(), extra); try { await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into your AI."); } catch { promptSheet(t); } });
     const ta = app.querySelector("#op-paste"); if (ta) ta.oninput = () => (pasted = ta.value);
     on("#op-make", () => {
       let j; try { j = looseJSON(pasted); } catch (e) { return toast(e.message); }
@@ -3618,11 +3718,17 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
   } catch {}
   const saved = store.get(fcKey(id), null);
   const savedQ = saved ? saved.q.filter((k) => byKey.has(k)) : [];
+  // New words added since you started this round join it (shuffled into what's left), so nothing gets left out.
+  if (saved && savedQ.length) {
+    if (!saved.all) saved.all = [...byKey.keys()];
+    const add = deck.filter((c) => !saved.all.includes(c.key)).map((c) => c.key);
+    if (add.length) { for (const k of add) savedQ.splice(Math.floor(Math.random() * (savedQ.length + 1)), 0, k); saved.all.push(...add); saved.total += add.length; }
+  }
   const fresh = () => {
     const tricky = store.get(fcOrderKey(id), "rand") === "tricky";
     const isT = (c) => isTricky(d.progress[c.k.id]);
     const q = tricky ? shuffle(deck.filter(isT)).concat(shuffle(deck.filter((c) => !isT(c)))) : shuffle(deck.slice());
-    const S = { q: q.map((c) => c.key), done: 0, total: q.length, again: 0, ts: Date.now() };
+    const S = { q: q.map((c) => c.key), all: deck.map((c) => c.key), done: 0, total: q.length, again: 0, ts: Date.now() };
     store.set(fcKey(id), S); fcSync(id, S); return S;
   };
   if (!going) {
@@ -3640,6 +3746,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       <a class="fcman" href="#/cards/${id}/manage"><span>🗂️ <b>Manage cards</b><small>See all, edit or delete flashcards</small></span><span class="muted small">${plural(allN, "card")}${nCh ? ` · ${nCh} changed` : ""} ›</span></a>
       <div class="gset">
         <div class="gbox" role="group" aria-label="Which words?"><span class="gq">📚 Which words?</span>${opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "card")} from words I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${plural(allN, "card")} in this class, lesson or not`)}${impCount(raw) >= 2 ? opt("data-gs", "important", src, "⭐ Important only", `${plural(fcDeck({ cards: raw.cards.filter((k) => k.important) }, fcInfo.custom).length, "card")} marked important`) : ""}</div>
+        <div class="gbox" role="group" aria-label="Front of the card"><span class="gq">🪧 Front of the card</span>${(() => { const sd = store.get(fcSideKey(id), "word"); return opt("data-fs", "word", sd, "Word first", "see the word, flip for the meaning") + opt("data-fs", "def", sd, "Definition first", "see the meaning, flip for the word") + opt("data-fs", "easy", sd, "Easy definition first", "the simple version, flip for the word"); })()}</div>
         <div class="gbox" role="group" aria-label="Order"><span class="gq">🔀 Order</span>${opt("data-fo", "rand", ord, "Random", "new shuffle every time")}${opt("data-fo", "tricky", ord, "Tricky words first", "words you've missed before, then the rest")}</div>
       </div>
       ${resume ? "" : deck.length ? `<div class="footbtn"><button class="btn primary block" id="fc-start">Start ${plural(deck.length, "card")}</button></div>`
@@ -3648,6 +3755,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
     const restart = () => { fresh(); go(`/cards/${id}/go`); };
     app.querySelectorAll("[data-gs]").forEach((b) => (b.onclick = () => { store.set(gameSrcKey(id), b.dataset.gs); render(); }));
     app.querySelectorAll("[data-fo]").forEach((b) => (b.onclick = () => { store.set(fcOrderKey(id), b.dataset.fo); render(); }));
+    app.querySelectorAll("[data-fs]").forEach((b) => (b.onclick = () => { store.set(fcSideKey(id), b.dataset.fs); render(); }));
     const on = (sel, f) => { const el = app.querySelector(sel); if (el) el.onclick = f; };
     on("#fc-cont", () => go(`/cards/${id}/go`)); on("#fc-new", restart); on("#fc-start", restart);
     return;
@@ -3666,6 +3774,9 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       if (msg && !told[r.note]) { told[r.note] = 1; toast(msg); }
     });
   };
+  const side = store.get(fcSideKey(id), "word");
+  const frontOf = (c) => side === "word" ? `<span class="fcterm">${esc(c.term)}</span>` : `<span class="fcdef fcfrontdef">${esc(side === "easy" ? c.easy || c.def : c.def)}</span>`;
+  const backDef = (c) => side === "word" ? "" : `<span class="fcterm">${esc(c.term)}</span>${c.ex ? `<div class="fcex"><div class="lbl">Example</div>${esc(c.ex)}</div>` : ""}${c.vs ? `<div class="fcvs">${c.vs}</div>` : ""}`;
   const backOf = (c) => `<div class="fcdef">${esc(c.def)}</div>
       ${c.easy ? (easy ? `<div class="fceasy"><div class="lbl">Easy version</div>${esc(c.easy)}</div>` : `<button class="fceasybtn" id="fc-easy">Show easy version</button>`) : ""}
       ${c.ex ? `<div class="fcex"><div class="lbl">Example</div>${esc(c.ex)}</div>` : ""}
@@ -3689,7 +3800,7 @@ route(/^\/cards\/([\w-]+)(\/go)?$/, async (id, going) => {
       <div class="fcsub"><button class="fcback1" id="fc-back" ${hist.length ? "" : "disabled"}>‹ Back</button><span class="fcxp" id="fc-xp">⚡ ${fcInfo.xp_today || 0}/${fcInfo.cap || 100} XP today</span></div>
       <div role="button" tabindex="0" class="fccard ${flipped ? "back" : ""} ${anim || ""}" id="fc-card" aria-label="${flipped ? "Card back. Tap to see the term" : "Tap to flip"}">
         <span class="fctag">${esc(c.tag)}</span>
-        ${flipped ? `<span class="fcterm sm">${esc(c.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcfront"><span class="fcterm">${esc(c.term)}</span></span>`}
+        ${flipped ? (side === "word" ? `<span class="fcterm sm">${esc(c.term)}</span><span class="fcback">${backOf(c)}</span>` : `<span class="fcback">${backDef(c)}</span>`) : `<span class="fcfront">${frontOf(c)}</span>`}
         <span class="fchint">${flipped ? "Tap to flip back" : "Tap to flip"}</span>
       </div>
       <div class="fcbtns"><button class="btn fcstill" id="fc-still">↺ Still learning</button><button class="btn fcgot" id="fc-got">Got it ✓</button></div>
@@ -3964,11 +4075,7 @@ const gameSrcKey = (id) => `sm-gamesrc-${id}`;
 // It picks once (the first time you open Games for that class) and then stays put, so it never flips on its own.
 const gameSrc = (d) => {
   const id = d.course.id, mine = store.get(gameSrcKey(id), null); if (mine) return mine;
-  const locked = store.get(`sm-gamesrc-auto-${id}`, null); if (locked) return locked;
-  const words = d.cards.filter((k) => !isPair(k)), n = words.filter((k) => isLearned(d, k)).length;
-  const auto = n >= Math.max(4, Math.ceil(words.length / 4)) ? "learned" : "all";
-  store.set(`sm-gamesrc-auto-${id}`, auto);
-  return auto;
+  return "all"; // default: every word in the class (lesson or not), so nothing goes missing
 };
 // The red "Pick one" glow goes away once you choose, or after you've played 2 games in that class (you're happy with it).
 const gamesPlayedKey = (id) => `sm-games-played-${id}`;
@@ -3980,6 +4087,16 @@ const learnedOnly = (d) => {
   if (src === "important" && impCount(d) >= 2) return { ...d, cards: d.cards.filter((k) => k.important), allCount: d.cards.length, impOnly: 1 };
   return src === "all" || src === "important" ? { ...d, allCount: d.cards.length } : { ...d, cards: d.cards.filter((k) => isLearned(d, k)), allCount: d.cards.length };
 };
+// Games: "A vs B" cards also play as normal words (each side is its own word), so they're never left out.
+function gameWords(d) {
+  const out = [];
+  for (const k of d.cards) {
+    if (!isPair(k)) { out.push(k); continue; }
+    k.parts.forEach((p, i) => { if (!p.term || !p.simple) return; const id = `${k.id}~${i}`; out.push({ id, parent: k.id, term: p.term, simple: p.simple, definition: p.simple, example: p.example || p.scenario || "", topic: k.topic, important: k.important, parts: [] }); d.progress[id] = d.progress[k.id]; });
+  }
+  return out;
+}
+const parentId = (k) => k.parent || k.id;
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
 route(/^\/games\/([\w-]+)$/, async (id) => {
@@ -3999,7 +4116,7 @@ route(/^\/games\/([\w-]+)$/, async (id) => {
       const box = (key, q, inner) => `<div class="gbox ${gamePicked(key, id) ? "" : "need"}" role="group" aria-label="${q}">${gamePicked(key, id) ? "" : `<span class="gbadge">Pick one</span>`}<span class="gq">${q}</span>${inner}</div>`;
       return `<div class="gset">
         ${box(gameSrcKey(id), "📚 Which words?", opt("data-gs", "learned", src, "From my daily lessons", `${plural(learnedN, "word")} I've had a lesson on`) + opt("data-gs", "all", src, "Whole study set", `all ${allN} words in this class, lesson or not`) + (impCount(raw) >= 2 ? opt("data-gs", "important", src, "⭐ Important only", `${plural(impCount(raw), "word")} marked important`) : ""))}
-        ${box(gameWordsKey(id), "🎯 What first?", opt("data-gw", "hard", ord, "Hardest first", "missed & weak words") + opt("data-gw", "mix", ord, "Mixed", "a bit of everything"))}
+        ${box(gameWordsKey(id), "🎯 What first?", opt("data-gw", "hard", ord, "Hardest first", "missed & weak words") + opt("data-gw", "mix", ord, "Random", "any word in the set, no repeats until you've seen them"))}
       </div>`;
     })()}
     <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
@@ -4014,14 +4131,15 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   let d;
   try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
   store.set(gamesPlayedKey(id), store.get(gamesPlayedKey(id), 0) + 1); // counts toward hiding the red "Pick one" glow
-  if (d.cards.filter((k) => !isPair(k)).length < 4 && kind !== "sort") { toast("Learn a few more words first, or pick \"Every word in the class\"."); return go(`/games/${id}`); }
+  const gw = gameWords(d);
+  if (gw.length < 4 && kind !== "sort") { toast("Learn a few more words first, or pick \"Every word in the class\"."); return go(`/games/${id}`); }
   const G = { dead: false, missed: [], right: [], raf: 0, to: 0 };
   const stop = () => { G.dead = true; cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
   const here = location.hash, tok = (GAME_TOK = {}); // a newer game (even of the same kind) retires this one
   const alive = () => { if (location.hash !== here || GAME_TOK !== tok) { stop(); return false; } return !G.dead; };
   const meta = GAMES.find((g) => g[0] === kind);
   const hud = (right) => `<div class="sess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><div class="hud">${right}</div></div>${classTag(d.course)}<div class="kicker">${meta[1]}</div>`;
-  const distract = (k, n) => shuffle(d.cards.filter((x) => x.id !== k.id && !isPair(x))).slice(0, n);
+  const distract = (k, n) => shuffle(gw.filter((x) => x.id !== k.id && x.term !== k.term)).slice(0, n);
   const over = async (score, higherBetter = true, head = "") => {
     stop();
     const key = `sm-game-${kind}-${id}`, acctPrev = parseBest(d.course.games)[kind], locPrev = store.get(key, null);
@@ -4032,10 +4150,10 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
       d.course.games = JSON.stringify({ ...parseBest(d.course.games), [kind]: score });
       api(`/courses/${id}/game-best`, { method: "POST", body: { kind, score } }).catch(() => {});
     }
-    const missIds = [...new Set(G.missed.map((k) => k.id))];
+    const missIds = [...new Set(G.missed.map(parentId))];
     // Games are fast, so misses are NOT saved on their own: you pick which ones (if any) go to your missed words.
     // Right answers still count toward how well you know each word.
-    const results = practiceResults(d, G.right.map((k) => k.id), []);
+    const results = practiceResults(d, [...new Set(G.right.map(parentId))], []);
     const coins = gameXp(score);
     await saveRound({ course_id: id, kind: "review", results, xp: coins, streak: false, counts: G.right.length + G.missed.length >= 5 });
     const uniq = missIds.map((cid) => d.cards.find((k) => k.id === cid)).filter(Boolean);
@@ -4070,7 +4188,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
 
   if (kind === "fall") {
     // Falling Words: a meaning falls; tap the right word before it hits the floor. 3 lives, speeds up.
-    const words = d.cards.filter((k) => !isPair(k));
+    const words = gw;
     let bag = [];
     Object.assign(G, { score: 0, lives: 3, speed: 16, y: 0, last: 0, pause: false, cur: null, opts: [] });
     // A hatched Maniac stands at the bottom: words fall toward it, it gets scared as they get close,
@@ -4144,7 +4262,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   }
 
   if (kind === "boss") {
-    if (bossLock() || d.cards.filter((k) => !isPair(k)).length < 4) { toast(bossLock() || "Needs at least 4 words."); return go(`/games/${id}`); }
+    if (bossLock() || gw.length < 4) { toast(bossLock() || "Needs at least 4 words."); return go(`/games/${id}`); }
     // Boss Battle: your Maniac vs a random boss. Right = you hit (fast = critical), wrong or time up = it hits you
     // and you see the right answer; that word comes back later. 5 in a row charges a triple-damage Mania Blast.
     // At half health the boss powers up (shorter timer). 3 hearts.
@@ -4153,7 +4271,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
     const lastB = store.get("sm-boss-last", ""), pool = BOSSES.filter((b) => b.id !== lastB);
     const pet = myPet(), boss = pool[Math.floor(Math.random() * pool.length)], stage = STAGES[Math.floor(Math.random() * STAGES.length)];
     store.set("sm-boss-last", boss.id);
-    const words = d.cards.filter((k) => !isPair(k)), N = Math.min(12, words.length);
+    const words = gw, N = Math.min(12, words.length);
     const queue = gamePick(d, N, words);
     const BIG = !!boss.big, base = Math.ceil(100 / (N * (BIG ? 1.6 : 1))); // big bosses take ~60% more hits
     Object.assign(G, { hp: 100, hearts: 3, combo: 0, best: 0, power: 0, blast: false, rage: false, score: 0, q: null, t0: 0, left: 0, busy: false, asked: 0, mv: 0, finish: "" });
@@ -4321,7 +4439,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   if (kind === "match") {
     // Match Rush: 5 terms + their meanings per board. 45 seconds, +8 per cleared board, -3 per wrong pair.
     Object.assign(G, { left: 45, score: 0, sel: null, last: 0, tiles: [], done: 0 });
-    const words = d.cards.filter((k) => !isPair(k));
+    const words = gw;
     app.innerHTML = hud(`<span>Pairs <b id="ms">0</b></span><span><b id="mt">45</b>s</span>`) + `<div class="gtimer"><i id="mbar" style="width:100%"></i></div><div class="mgrid" id="mg"></div></div>`;
     const deal = () => {
       const ts = gamePick(d, Math.min(5, words.length), words); markShown(d, ts); G.done = 0; G.n = ts.length;
@@ -4385,7 +4503,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
 
   if (kind === "tf") {
     // True or False Blitz: 60 seconds. Wrong answers cost a point.
-    const words = d.cards.filter((k) => !isPair(k));
+    const words = gw;
     let bag = [];
     Object.assign(G, { score: 0, end: performance.now() + 60000, cur: null, truth: true, lock: false });
     app.innerHTML = hud(`<span>Score <b id="bs">0</b></span><span><b id="bt">60</b>s</span>`) + `<div class="gtimer"><i id="bbar" style="width:100%"></i></div>
@@ -4428,7 +4546,7 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
   const learnedTopics = new Set(d.cards.filter((k) => isLearned(d, k)).map((k) => k.topic));
   const topics = [...new Set(d.cards.map((k) => k.topic))];
   const hasImp = d.cards.some((k) => k.important) || d.questions.some((q) => q.important);
-  const S = { count: 20, from: learnedTopics.size ? "learned" : "all", timer: false, topics: new Set(topics), instant: store.get("sm-exam-instant", false), only: hasImp && store.get("sm-exam-only-" + id, "mix") === "important" ? "important" : "mix" };
+  const S = { count: 20, from: store.get("sm-exam-from-" + id, "all"), timer: false, topics: new Set(topics), instant: store.get("sm-exam-instant", false), only: hasImp && store.get("sm-exam-only-" + id, "mix") === "important" ? "important" : "mix" };
   const coverKey = "sm-examcov-" + id, examCovered = () => store.get(coverKey, []);
   const poolFor = () => {
     // ⭐ Important only: just important words and your teacher's questions, learned or not (it's what's on the exam).
@@ -4453,9 +4571,10 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
         ${avail ? (() => { const cov = new Set(examCovered()), fresh = p.cards.filter((k) => !cov.has(k.id)).length, miss = missedList(d).filter((x) => p.cards.some((k) => k.id === x)).length;
           return `<p class="small" style="margin:0">Each word comes up once. First: ${[miss ? `<b>${plural(miss, "missed word")}</b>` : "", fresh < p.cards.length && fresh ? `<b>${plural(fresh, "word")}</b> that ${fresh === 1 ? "hasn't" : "haven't"} been in a practice exam yet` : ""].filter(Boolean).join(", then ") || "a fresh mix of every word"}.${p.cards.length > S.count ? ` Words that don't fit this time go first next time.` : ""}</p>`; })() : ""}
         <button class="btn primary block" id="e-go" ${avail ? "" : "disabled"}>Start exam</button>
+        <a class="small" href="#/more/${id}?from=exam" style="text-align:center;font-weight:700">➕ Want more or harder questions? Add more practice</a>
       </div></div>`;
     app.querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => { S.count = +b.dataset.n; setup(); }));
-    app.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { S.from = b.dataset.from; setup(); }));
+    app.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { S.from = b.dataset.from; store.set("sm-exam-from-" + id, S.from); setup(); }));
     app.querySelectorAll("[data-only]").forEach((b) => (b.onclick = () => { S.only = b.dataset.only; store.set("sm-exam-only-" + id, S.only); setup(); }));
     app.querySelectorAll("[data-fb]").forEach((b) => (b.onclick = () => { S.instant = b.dataset.fb === "instant"; store.set("sm-exam-instant", S.instant); setup(); }));
     app.querySelectorAll("[data-timer]").forEach((b) => (b.onclick = () => { S.timer = b.dataset.timer === "on"; setup(); }));
@@ -4548,7 +4667,8 @@ route(/^\/exam\/([\w-]+)$/, async (id) => {
           ${g.pick !== null ? `<p class="small" style="color:var(--bad)">✗ You said: ${esc(g.q.opts[g.pick])}</p>${(() => { const w = whatPicked(d, g.q.opts[g.pick], g.q.ans); return w ? `<p class="small muted">${w.isWord ? `<b>${esc(w.term)}</b> means: ${esc(w.simple)}` : `That's the meaning of <b>${esc(w.term)}</b>.`}</p>` : ""; })()}` : `<p class="small muted">You said you didn't know</p>`}
           <p class="small" style="color:var(--good)">✓ ${esc(g.q.ans)}</p>${falseFix(d, g.q)}
           ${g.q.why || g.q.k ? `<p class="small muted">${esc(g.q.why || (g.q.k.term + ": " + g.q.k.simple))}</p>` : ""}</div>`).join("")}` : ""}
-        <div class="row"><button class="btn grow" id="r-again">Retake</button><a class="btn grow" href="#/c/${id}">Done</a></div>
+        <div class="row"><button class="btn grow" id="r-again">Practice again</button><a class="btn grow" href="#/c/${id}">Done</a></div>
+        <a class="btn block" href="#/more/${id}?from=exam">➕ Add more practice questions or words</a>
       </div>`;
       chime("win"); confetti(pct >= 80 ? 1.4 : 0.6);
       if ($("r-miss")) $("r-miss").onclick = () => go(`/s/${id}/misses`);
