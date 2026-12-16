@@ -31,6 +31,7 @@ const SHEETS = {
   die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
   jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
   crawl: { url: "/img/bunker-crawl.webp", frames: 16, fw: 148, fh: 110, own: true, box: { l: -59.96, r: 73.42, t: -24.25, b: -123.11 } },
+  side: { url: "/img/bunker-crawl-side.webp", frames: 16, fw: 210, fh: 90, own: true, box: { l: -117.7, r: 105.38, t: -22.1, b: -117.48 } }, // faces left
   walk: { url: "/img/bunker-titan.webp", frames: 16, fw: 181, fh: 220, box: { l: -74.72, r: 81.75, t: 86.62, b: -103.18 } },
 };
 const SUPPLY_AMMO = 15, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
@@ -103,14 +104,14 @@ export function bunker(root, o) {
     nextSpawn: 2.2, banner: null, shake: 0, hurt: 0, flash: 0, aim: { x: 0.5, y: 0.5 }, recoil: 0, over: false, phase: o.skipIntro ? "play" : "intro", introT: 0,
     jamUntil: 0, q: null, right: 0, answered: 0, reveal: o.skipIntro ? 1 : 0, ended: false, waveStart: 0 };
   const horizon = () => H * 0.30, wallTop = () => H * 0.86;
-  const wreck = { x: 0.80, smoke: [] };
+  const wreck = { x: 0.5, smoke: [] }; // the ship crashes top center
   // where something at depth z (1 = horizon, 0 = at the wall) shows up on screen
   const P = (z) => { const d = 1 + z * 11; return (1 / d - 1 / 12) / (1 - 1 / 12); };
   const project = (a) => {
     const p = P(a.z), y = horizon() + (wallTop() + H * 0.05 - horizon()) * p;
     const h = (H * 0.035 + H * 0.62 * p) * TYPES[a.type].size;
     let x = W / 2 + a.lane * (W * 0.05 + W * 0.40 * p) + Math.sin(S.t * 2 + a.seed) * 4 * p;
-    if (a.z > 0.35 && a.ox != null) { let k = (a.z - 0.35) / 0.65; k = k * k * (3 - 2 * k); x = x * (1 - k) + W * a.ox * k; } // from a random spot along the back, angling in gradually
+    if (a.z > 0.35 && a.ox != null) { let k = (a.z - 0.35) / 0.65; k = k * k * (3 - 2 * k); let s = a.side ?? 1; s = s * s * (3 - 2 * s); const cur = a.sx != null ? a.sx + (a.ox - a.sx) * s : a.ox; x = x * (1 - k) + W * cur * k; } // from a random spot along the back, angling in gradually
     return { x, y, h, w: h * (SHEETS.run.fw / SHEETS.run.fh), p };
   };
 
@@ -124,9 +125,10 @@ export function bunker(root, o) {
     // random spot anywhere along the back (not just the ship), so you can't camp one place
     const used = S.aliens.filter((a) => a.z > 0.7 && !a.dead).map((a) => a.ox);
     let ox = 0.5; for (let i = 0; i < 8; i++) { ox = 0.06 + Math.random() * 0.88; if (used.every((u) => Math.abs(u - ox) > 0.14)) break; }
+    const sx = wreck.x + (Math.random() - 0.5) * 0.07, sdur = 0.35 + Math.abs(ox - sx) * 2.4; // crawls out of the ship, then crawls off left or right before turning to come at you
     const lane = Math.max(-0.85, Math.min(0.85, (ox - 0.5) * 1.6 + (Math.random() - 0.5) * 0.5));
     const crawl = w >= 5 && Math.random() < Math.min(0.5, 0.15 + (w - 5) * 0.06); // from wave 5 some stay down and crawl the whole way (about half by wave 11)
-    S.aliens.push({ type, z: 1, lane, ox, em: 0, crawl, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
+    S.aliens.push({ type, z: 1, lane, ox, sx, side: 0, sdur, em: 0, crawl, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
   };
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
@@ -135,8 +137,8 @@ export function bunker(root, o) {
     if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return;
       const n = S.wave / 5, hp = TYPES.titan.hp + (n - 1) * 4; // 14, 18, 22, 26…
       S.banner = { text: "⚠ THE TITAN", sub: `${hp} hits to bring it down`, t: 2.4 }; sfx.boom(); S.shake = 0.6; o.buzz?.([120, 60, 120]);
-      S.aliens.push({ type: "titan", z: 1, lane: (Math.random() - 0.5) * 0.4, hp, max: hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 });
-      if (S.wave >= 15) S.aliens.push({ type: "mother", z: 1, lane: 0.55, hp: TYPES.mother.hp, max: TYPES.mother.hp, frame: 5, seed: 6, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
+      S.aliens.push({ type: "titan", z: 1, ox: wreck.x + (Math.random() - 0.5) * 0.08, lane: (Math.random() - 0.5) * 0.4, hp, max: hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 });
+      if (S.wave >= 15) S.aliens.push({ type: "mother", z: 1, ox: wreck.x + (Math.random() - 0.5) * 0.08, lane: 0.55, hp: TYPES.mother.hp, max: TYPES.mother.hp, frame: 5, seed: 6, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
     S.stampede = S.wave >= 12 && Math.random() < 0.35 ? 8 + Math.random() * 10 : 0;
   };
 
@@ -216,7 +218,7 @@ export function bunker(root, o) {
       hud(); if (S.waveKills >= WAVE_KILLS(S.wave)) waveClear();
     } else { sfx.hit();
       if (a.type === "titan" && !a.summoned && a.hp <= a.max / 2) { a.summoned = true; pop("THE TITAN CALLS FOR HELP!", W / 2, H * 0.2, "#ff8a5a", 0.05); sfx.growl();
-        for (const l of [-0.6, 0.6]) S.aliens.push({ type: "runner", z: 1, lane: l, hp: 1, max: 1, frame: 0, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); } }
+        for (const l of [-0.6, 0.6]) S.aliens.push({ type: "runner", z: 1, ox: wreck.x + (Math.random() - 0.5) * 0.08, lane: l, hp: 1, max: 1, frame: 0, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); } }
   };
   const fire = (px, py) => {
     if (S.phase !== "play" || S.over || S.paused) return;
@@ -319,9 +321,10 @@ export function bunker(root, o) {
     const q = project(a), T = TYPES[a.type];
     let key = T.sheet || "run", f = Math.floor(a.frame) % SHEETS[key].frames, scale = 1, lift = 0;
     if (a.dead && T.sheet) { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - a.dead * 0.8); ctx.translate(q.x, q.y); ctx.rotate(-Math.min(1.3, a.dead * 1.4)); ctx.translate(-q.x, -q.y); drawSheet(key, a.type, f, q); ctx.restore(); return; }
-    const emerging = !a.dead && (a.em ?? 1) < 1, low = !a.dead && a.crouch == null && a.leap == null && (a.crawl || emerging);
+    const emerging = !a.dead && (a.em ?? 1) < 1, sideways = !a.dead && !emerging && (a.side ?? 1) < 1, low = sideways || !a.dead && a.crouch == null && a.leap == null && (a.crawl || emerging);
     if (a.dead && a.crawl) { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - a.dead * 1.1); drawSheet("crawl", a.type, Math.floor(a.frame) % 16, { ...q, h: q.h * Math.max(0.5, 1 - a.dead * 0.5) }); ctx.restore(); return; } // a crawler just flattens out and fades
-    if (low) { key = "crawl"; f = Math.floor(a.frame) % SHEETS.crawl.frames; if (emerging) lift = -(1 - a.em) * q.h * 0.55; } // crawling (or still crawling up out of the ground)
+    if (sideways) { key = "side"; f = Math.floor(a.frame) % SHEETS.side.frames; }
+    else if (low) { key = "crawl"; f = Math.floor(a.frame) % SHEETS.crawl.frames; if (emerging) lift = -(1 - a.em) * q.h * 0.55; } // crawling (or still crawling up out of the ground)
     else if (a.dead) { key = "die"; f = Math.min(15, 2 + Math.floor(a.dead * 13)); }
     else if (a.crouch != null) { key = "jump"; f = Math.min(5, Math.floor(a.crouch / CROUCH * 6)); }
     else if (a.leap != null) { const k = a.leap / LEAP; key = "jump"; f = 6 + Math.min(4, Math.floor(k * 5)); scale = 1 + k * k * 1.6; lift = Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5) * H * 0.42; }
@@ -331,11 +334,12 @@ export function bunker(root, o) {
     else if ((a.em ?? 1) < 1) { ctx.globalAlpha = 0.15 + a.em * 0.6; ctx.fillStyle = `rgba(140,255,110,${0.35 * (1 - a.em)})`; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.7, w0 * 0.18, 0, 0, 7); ctx.fill(); }
     if (!a.leap) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.55, w0 * 0.1, 0, 0, 7); ctx.fill(); }
     if (emerging) { ctx.beginPath(); ctx.rect(0, 0, W, q.y + 1); ctx.clip(); } // rising up out of the dirt
+    if (sideways && a.ox > a.sx) { ctx.translate(q.x, 0); ctx.scale(-1, 1); ctx.translate(-q.x, 0); } // sprite faces left; flip when heading right
     const r = drawSheet(key, a.type, f, q, scale, lift);
     if (a.hitFlash > 0) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a.hitFlash * 4; drawSheet(key, a.type, f, q, scale, lift); }
     ctx.restore();
     // hit box: the body (not the empty corners of the frame)
-    const bw = q.h * (low ? 0.8 : 0.62) * scale, top = q.y - lift - q.h * scale * (low ? 0.58 : a.crouch != null ? 0.85 : 1); // crawlers are low and wide
+    const bw = q.h * (sideways ? 1.15 : low ? 0.8 : 0.62) * scale, top = q.y - lift - q.h * scale * (low ? 0.58 : a.crouch != null ? 0.85 : 1); // crawlers are low and wide
     a.box = { x0: q.x - bw / 2, x1: q.x + bw / 2, y0: top, y1: q.y - lift, w: bw }; void r;
     if ((a.max || T.hp) > 1 && !a.dead) { const hb = Math.max(26, bw * (T.boss ? 0.9 : 0.7)), by = top - 10, th = T.boss ? 8 : 5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, th + 2); ctx.fillStyle = T.boss ? "#ffb347" : a.type === "mother" ? "#ff3fa0" : a.type === "splitter" ? "#b388ff" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / (a.max || T.hp)), th);
       if (T.boss) { ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(10, Math.round(H * 0.03))}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("TITAN", q.x, by - 4); } }
@@ -420,14 +424,14 @@ export function bunker(root, o) {
   const drawIntro = (dt) => {
     const t = (S.introT += dt), hz = horizon();
     if (t < 1.5) { // ship streaking down
-      const k = t / 1.5, sx = W * (1.1 - k * 0.32), sy = -H * 0.1 + (hz - -H * 0.1) * k;
+      const k = t / 1.5, sx = W * (1.1 - k * 0.6), sy = -H * 0.1 + (hz - -H * 0.1) * k;
       for (let i = 0; i < 14; i++) { const j = i / 14; ctx.fillStyle = `rgba(255,${140 + i * 6},40,${0.6 * (1 - j)})`; ctx.beginPath(); ctx.arc(sx + j * W * 0.18, sy - j * H * 0.25, (12 - i * 0.6) * (H / 300), 0, 7); ctx.fill(); }
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(-0.9); ctx.fillStyle = "#6c7380"; ctx.beginPath(); ctx.ellipse(0, 0, H * 0.06, H * 0.02, 0, 0, 7); ctx.fill(); ctx.restore();
     } else {
-      if (!intro.boom) { intro.boom = true; S.shake = 0.6; S.flash = 1; sfx.boom(); o.buzz?.([80, 40, 120]); for (let i = 0; i < 40; i++) S.fx.push({ x: W * 0.78, y: hz, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 260, life: 1 + Math.random(), t: 0, col: Math.random() < 0.5 ? "#ff9a3a" : "#ffd36a", r: 2 + Math.random() * 3 }); }
+      if (!intro.boom) { intro.boom = true; S.shake = 0.6; S.flash = 1; sfx.boom(); o.buzz?.([80, 40, 120]); for (let i = 0; i < 40; i++) S.fx.push({ x: W * wreck.x, y: hz, vx: (Math.random() - 0.5) * 300, vy: -Math.random() * 260, life: 1 + Math.random(), t: 0, col: Math.random() < 0.5 ? "#ff9a3a" : "#ffd36a", r: 2 + Math.random() * 3 }); }
       drawWreck(Math.min(1, (t - 1.5) * 3), 1.4);
       if (t > 2.1) { // a parasite crawls out of the wreck and comes for you
-        if (!intro.alien) intro.alien = { type: "walker", z: 1, lane: 0.35, hp: 1, frame: 0, seed: 1, atk: 0, hitFlash: 0, dead: 0 };
+        if (!intro.alien) intro.alien = { type: "walker", z: 1, lane: 0, hp: 1, frame: 0, seed: 1, atk: 0, hitFlash: 0, dead: 0 };
         const a = intro.alien; if (t < 3.6) { a.z = Math.max(0.78, a.z - dt * 0.12); a.frame += dt * 14; } drawAlien(a);
       }
     }
@@ -472,7 +476,7 @@ export function bunker(root, o) {
         if (!S.dropped && !S.crate && S.waveT > (S.dropAt ||= 10 + Math.random() * 14)) dropCrate();
         const alive = S.aliens.filter((a) => !a.dead).length;
         if (S.stampede && S.waveT > S.stampede) { S.stampede = 0; S.banner = { text: "⚠ STAMPEDE", sub: "Here they come!", t: 1.6, small: true }; sfx.growl();
-          for (let i = 0; i < 5; i++) setTimeout(() => { if (!stopped && !S.over) S.aliens.push({ type: "runner", z: 1, lane: -0.8 + i * 0.4, hp: 1, max: 1, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); }, i * 380); }
+          for (let i = 0; i < 5; i++) setTimeout(() => { if (!stopped && !S.over) S.aliens.push({ type: "runner", z: 1, ox: wreck.x + (Math.random() - 0.5) * 0.08, lane: -0.8 + i * 0.4, hp: 1, max: 1, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); }, i * 380); }
         if (S.nextSpawn <= 0 && alive < Math.min(13, 4 + S.wave)) { spawn(); S.nextSpawn = spawnGap() * (0.75 + Math.random() * 0.5); }
       }
       for (const a of S.aliens) {
@@ -481,7 +485,8 @@ export function bunker(root, o) {
         a.hitFlash = Math.max(0, a.hitFlash - dt);
         if (a.em != null && a.em < 1) { if (a.em === 0) { burst(project(a), 10, "#8fe36a"); a.em = 0.001; } a.em = Math.min(1, a.em + dt / 0.9); } // still coming out of the ground: can't be shot yet
         const stopZ = T.boss ? 0.2 : 0; // the Titan stops a little way out so you can still see all of it
-        if ((a.em ?? 1) < 1) a.frame += dt * 22 * slow; // crawling up out of the ground
+        if ((a.em ?? 1) < 1) a.frame += dt * 22 * slow; // crawling up out of the ship
+        else if ((a.side ?? 1) < 1) { a.side = Math.min(1, a.side + (dt * slow) / a.sdur); a.frame += dt * 22 * slow; } // crawling off to the side
         else if (a.z > stopZ) { a.z = Math.max(stopZ, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
         else if (!S.over && T.boss) { a.frame += dt * 10 * slow; a.atk += dt * slow;
           if (a.atk >= 2.2) { a.atk = 0; S.hp = Math.max(0, S.hp - 1); S.hurt = 1; S.shake = 0.7; sfx.boom(); o.buzz?.([90, 40, 90]); hud(); pop("POUND!", W / 2, H * 0.5, "#ff8a5a", 0.06);
