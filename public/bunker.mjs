@@ -29,6 +29,8 @@ const SUPPLY_AMMO = 20, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
 const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, CROUCH = 0.9, LEAP = 0.75;
 
 export function bunker(root, o) {
+  // phones and tablets say "TAP", computers say "CLICK"
+  const ACT = (() => { try { return matchMedia("(pointer: coarse)").matches ? "TAP" : "CLICK"; } catch { return "TAP"; } })();
   root.innerHTML = `<div class="bd">
     <div class="bd-hud"><button type="button" class="bd-pause" id="bd-pause" aria-label="Pause">⏸</button><span class="bd-w">WAVE <b id="bd-wave">1</b></span><span class="bd-k">☠ <b id="bd-kills">0</b></span>
       <span class="bd-hp" id="bd-hp" aria-label="Bunker health"></span><span class="bd-ammo" id="bd-ammo"><i id="bd-bul"></i><b id="bd-an">0</b></span></div>
@@ -112,7 +114,7 @@ export function bunker(root, o) {
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
     for (const a of S.aliens) if (!a.dead) { a.dead = 0.001; burst(project(a), 18, "#7dff6a"); }
-    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; S.waveT = 0; S.dropped = false; S.dropAt = 0; sfx.perk(); hud();
+    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; S.waveT = 0; S.dropped = S.wave % 2 === 0; S.dropAt = 0; // supply drops on waves 1, 3, 5… sfx.perk(); hud();
     if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return; S.banner = { text: "⚠ MOTHER PARASITE", sub: "Takes 10 hits. Don't let it reach you!", t: 2.2 }; sfx.boom(); S.shake = 0.4;
       S.aliens.push({ type: "mother", z: 1, lane: 0, hp: TYPES.mother.hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
   };
@@ -193,7 +195,7 @@ export function bunker(root, o) {
     if (S.phase !== "play" || S.over || S.paused) return;
     S.aim = { x: px / W, y: py / H };
     if (S.ammo <= 0) { sfx.empty(); const am = $("#bd-ammo"); am.classList.remove("shake"); void am.offsetWidth; am.classList.add("shake"); const t = $("#bd-term"); t.classList.remove("nudge"); void t.offsetWidth; t.classList.add("nudge"); return; }
-    S.ammo--; S.recoil = 1; sfx.shot(); o.buzz?.([8]);
+    S.ammo--; S.recoil = 1; sfx.shot(); o.buzz?.([8]); S.shot1 = true;
     if (S.crate) { const c = crateAt(); if (Math.hypot(px - c.x, py - (c.y + c.r * 0.4)) < c.r * 1.5) { const m0 = muzzle(); S.tracers.push({ x1: m0.x, y1: m0.y, x2: px, y2: py, t: 0 }); hud(); return openSupply(); } }
     py = Math.min(py, wallTop() - 8); S.aim = { x: px / W, y: py / H }; S.aimLock = S.t + 0.18; // the barrel stays on the shot
     const c = cannon(), m = muzzle(), base = Math.atan2(py - m.y, px - m.x);
@@ -397,12 +399,12 @@ export function bunker(root, o) {
     }
     const rise = Math.max(0, Math.min(1, (t - 3.4) / 0.7)); S.reveal = rise;
     if (t > 3.4) { S.aim = { x: 0.5 + Math.sin(t * 2.2) * 0.25, y: 0.42 }; }
-    if (t > 3.7) { ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, (t - 3.7) * 3); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H * 0.06, W, H * 0.16); ctx.fillStyle = t > 4.9 ? "#7dff8a" : "#ffd84a"; ctx.font = `900 ${Math.round(H * 0.08)}px system-ui,sans-serif`; ctx.fillText(t > 4.9 ? "GO!" : "HOLD THE BUNKER", W / 2, H * 0.15); ctx.fillStyle = "#fff"; ctx.font = `600 ${Math.round(H * 0.035)}px system-ui,sans-serif`; ctx.fillText(t > 4.9 ? "Tap to shoot · answer to reload" : "They're coming…", W / 2, H * 0.2); ctx.restore(); }
+    if (t > 3.7) { ctx.save(); ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, (t - 3.7) * 3); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(0, H * 0.06, W, H * 0.16); ctx.fillStyle = t > 4.9 ? "#7dff8a" : "#ffd84a"; ctx.font = `900 ${Math.round(H * 0.08)}px system-ui,sans-serif`; ctx.fillText(t > 4.9 ? "GO!" : "HOLD THE BUNKER", W / 2, H * 0.15); ctx.fillStyle = "#fff"; ctx.font = `600 ${Math.round(H * 0.035)}px system-ui,sans-serif`; ctx.fillText(t > 4.9 ? `${ACT === "TAP" ? "Tap" : "Click"} to shoot · answer to reload` : "They're coming…", W / 2, H * 0.2); ctx.restore(); }
     if (t > 5.4) startPlay();
   };
   const startPlay = () => {
     if (S.phase === "play") return;
-    S.phase = "play"; S.reveal = 1; $("#bd-skip").style.display = "none"; $("#bd-term").classList.remove("off");
+    S.phase = "play"; S.reveal = 1; S.hintT = 0; $("#bd-skip").style.display = "none"; $("#bd-term").classList.remove("off");
     if (intro.alien) { intro.alien.z = Math.max(0.78, intro.alien.z); S.aliens.push(intro.alien); }
     S.nextSpawn = 1.2; showQ(); hud();
   };
@@ -471,6 +473,20 @@ export function bunker(root, o) {
       for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(W * (0.3 + i * 0.13), H * 0.15); ctx.lineTo(W * (0.42 + i * 0.13), H * 0.75); ctx.stroke(); } ctx.restore(); }
     if (S.hurt > 0) { S.hurt -= dt * 1.6; const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.9); g.addColorStop(0, "rgba(255,0,0,0)"); g.addColorStop(1, `rgba(255,0,0,${0.5 * Math.max(0, S.hurt)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     if (S.flash > 0) { S.flash -= dt * 2; ctx.fillStyle = `rgba(255,240,200,${Math.max(0, S.flash)})`; ctx.fillRect(0, 0, W, H); }
+    // first game moments: a blinking "TAP/CLICK TO AIM & SHOOT" until you fire your first shot
+    if (S.phase === "play" && !S.shot1 && !S.over) {
+      S.hintT = (S.hintT || 0) + dt; const on = Math.floor(S.hintT * 2.5) % 2 === 0;
+      if (on) { ctx.save(); ctx.textAlign = "center";
+        const y = H * 0.56, fs = Math.round(Math.min(W * 0.06, H * 0.06));
+        ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(W * 0.08, y - fs * 1.35, W * 0.84, fs * 2.5, 14); ctx.fill();
+        ctx.fillStyle = "#ffd84a"; ctx.font = `900 ${fs}px system-ui,sans-serif`; ctx.fillText(`${ACT === "TAP" ? "👆" : "🖱️"} ${ACT} TO AIM & SHOOT`, W / 2, y);
+        ctx.fillStyle = "#fff"; ctx.font = `600 ${Math.round(fs * 0.55)}px system-ui,sans-serif`; ctx.fillText(`${ACT === "TAP" ? "Tap" : "Click"} right on the aliens to kill them`, W / 2, y + fs * 0.85);
+        // a little crosshair over the closest alien
+        const tgt = S.aliens.filter((a) => !a.dead && a.box).sort((a, b) => a.z - b.z)[0];
+        if (tgt) { const cx = (tgt.box.x0 + tgt.box.x1) / 2, cy = tgt.box.y0 + (tgt.box.y1 - tgt.box.y0) * 0.45, r = Math.max(12, (tgt.box.x1 - tgt.box.x0) * 0.4);
+          ctx.strokeStyle = "#ff5a4a"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.moveTo(cx - r * 1.4, cy); ctx.lineTo(cx - r * 0.5, cy); ctx.moveTo(cx + r * 0.5, cy); ctx.lineTo(cx + r * 1.4, cy); ctx.moveTo(cx, cy - r * 1.4); ctx.lineTo(cx, cy - r * 0.5); ctx.moveTo(cx, cy + r * 0.5); ctx.lineTo(cx, cy + r * 1.4); ctx.stroke(); }
+        ctx.restore(); }
+    }
     bannerDraw(dt);
     ctx.restore();
     raf = requestAnimationFrame(loop);
