@@ -1815,3 +1815,8 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .bds-dots{display:flex;gap:8px;justify-content:center}.bds-dots i{width:16px;height:16px;border-radius:50%;background:#2a3240;border:2px solid #3d4a5c}.bds-dots i.on{background:#4be37a;border-color:#8ff0aa}
 .bds-bar{height:6px;background:#2a3240;border-radius:3px;overflow:hidden}.bds-bar i{display:block;height:100%;width:100%;background:#ffd84a}
 .bds-win{font-size:28px;font-weight:900;color:#7dff8a;text-align:center;padding:10px 0}.bds-lose{font-size:16px;font-weight:700;color:#ffb4aa;text-align:center;padding:10px 0}
+/* Phones turned sideways: Study Mania is a portrait app, so cover the screen and ask to turn back (games pause). */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  body::after{content:"↻\A Turn your phone upright\A Study Mania works best straight up. Your game is paused.";white-space:pre-line;position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0f1218;color:#fff;font:800 20px/1.5 system-ui,sans-serif}
+  body{overflow:hidden}
+}

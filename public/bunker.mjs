@@ -49,6 +49,11 @@ export function bunker(root, o) {
   const resize = () => { const r = field.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + "px"; cv.style.height = H + "px"; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); bg = null; };
   let bg = null;
   window.addEventListener("resize", resize);
+  // the battlefield redraws itself whenever its box changes size (rotating, browser bars showing/hiding)
+  let RO = null; try { RO = new ResizeObserver(() => { if (field.getBoundingClientRect().width) resize(); }); RO.observe(field); } catch {}
+  // try to keep the phone upright (works on Android; iPhone can't lock, so we pause and ask instead)
+  try { screen.orientation?.lock?.("portrait").catch(() => {}); } catch {}
+  const sideways = (() => { try { return matchMedia("(orientation: landscape) and (max-height: 520px) and (pointer: coarse)"); } catch { return null; } })();
 
   // ---------- sound (tiny WebAudio blips; off when Study Mania sounds are off) ----------
   let AC = null;
@@ -501,7 +506,9 @@ export function bunker(root, o) {
   $("#bd-quit").onclick = () => { if (S.ended) return; S.ended = true; stop(); o.onEnd({ wave: S.wave, kills: S.kills, right: S.right, answered: S.answered }); };
   const onVis = () => { if (document.hidden && S.phase === "play") pause(true); };
   document.addEventListener("visibilitychange", onVis);
+  const onTurn = () => { if (sideways?.matches) pause(true); };
+  sideways?.addEventListener?.("change", onTurn);
   try { if (localStorage.getItem("sm-bd-debug")) window.__bd = { S, dropCrate, crateAt, hud }; } catch {} // test hook only
-  function stop() { clearInterval(S.supplyTick); if (stopped) return; document.removeEventListener("visibilitychange", onVis); stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
+  function stop() { clearInterval(S.supplyTick); if (stopped) return; document.removeEventListener("visibilitychange", onVis); sideways?.removeEventListener?.("change", onTurn); try { RO?.disconnect(); } catch {} stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
   return stop;
 }

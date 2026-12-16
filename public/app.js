@@ -4260,7 +4260,8 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     }
   };
   const onPauseClick = (e) => { if (e.target.closest?.("#gpause")) pauseGame(!G.paused); };
-  const onHide = () => { if (document.hidden) pauseGame(true); };
+  const onHide = () => { if (document.hidden || (innerWidth > innerHeight && innerHeight < 520 && matchMedia("(pointer: coarse)").matches)) pauseGame(true); };
+  window.addEventListener("resize", onHide); cleanupFns.push(() => window.removeEventListener("resize", onHide));
   document.addEventListener("click", onPauseClick); document.addEventListener("visibilitychange", onHide);
   cleanupFns.push(() => { document.removeEventListener("click", onPauseClick); document.removeEventListener("visibilitychange", onHide); });
   const distract = (k, n) => shuffle(gw.filter((x) => x.id !== k.id && x.term !== k.term)).slice(0, n);
