@@ -20,11 +20,13 @@ const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, ATTAC
 
 export function bunker(root, o) {
   root.innerHTML = `<div class="bd">
-    <div class="bd-hud"><span class="bd-w">WAVE <b id="bd-wave">1</b></span><span class="bd-k">☠ <b id="bd-kills">0</b></span>
+    <div class="bd-hud"><button type="button" class="bd-pause" id="bd-pause" aria-label="Pause">⏸</button><span class="bd-w">WAVE <b id="bd-wave">1</b></span><span class="bd-k">☠ <b id="bd-kills">0</b></span>
       <span class="bd-hp" id="bd-hp" aria-label="Bunker health"></span><span class="bd-ammo" id="bd-ammo"><i id="bd-bul"></i><b id="bd-an">0</b></span></div>
     <div class="bd-field" id="bd-field"><canvas id="bd-cv"></canvas><button type="button" class="bd-skip" id="bd-skip">Skip ▶</button></div>
     <div class="bd-term" id="bd-term"><div class="bd-top"><span class="bd-tag">AMMO TERMINAL</span><span class="bd-streak" id="bd-streak"></span></div>
       <div class="bd-q" id="bd-q"></div><div class="bd-opts" id="bd-opts"></div><div class="bd-jam" id="bd-jam"><b>⚠ GUN JAMMED</b><i></i></div></div>
+    <div class="bd-paused" id="bd-paused" hidden><div><b>⏸ Paused</b><span>The aliens are frozen. Take your time.</span>
+      <button type="button" class="bd-resume" id="bd-resume">▶ Resume</button><button type="button" class="bd-quit" id="bd-quit">End game</button></div></div>
   </div>`;
   const $ = (s) => root.querySelector(s);
   const cv = $("#bd-cv"), field = $("#bd-field"), ctx = cv.getContext("2d");
@@ -111,7 +113,7 @@ export function bunker(root, o) {
     else sfx.hit();
   };
   const fire = (px, py) => {
-    if (S.phase !== "play" || S.over) return;
+    if (S.phase !== "play" || S.over || S.paused) return;
     S.aim = { x: px / W, y: py / H };
     if (S.ammo <= 0) { sfx.empty(); const am = $("#bd-ammo"); am.classList.remove("shake"); void am.offsetWidth; am.classList.add("shake"); const t = $("#bd-term"); t.classList.remove("nudge"); void t.offsetWidth; t.classList.add("nudge"); return; }
     S.ammo--; S.recoil = 1; sfx.shot(); o.buzz?.([8]);
@@ -151,7 +153,7 @@ export function bunker(root, o) {
     root.querySelectorAll(".bd-opt").forEach((b) => (b.onclick = () => answer(+b.dataset.i, b)));
   };
   const answer = (i, btn) => {
-    if (S.phase !== "play" || S.over || performance.now() < S.jamUntil) return;
+    if (S.phase !== "play" || S.over || S.paused || performance.now() < S.jamUntil) return;
     const q = S.q, ok = q.opts[i] === q.ans; S.answered++;
     o.onAnswer(q, ok);
     const term = $("#bd-term");
@@ -308,6 +310,7 @@ export function bunker(root, o) {
   const loop = (now) => {
     if (stopped) return;
     if (!o.alive()) return stop();
+    if (S.paused) { last = now; raf = requestAnimationFrame(loop); return; } // frozen: nothing moves
     const dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
     if (!W) resize();
     if (!bg && W) bg = buildBg();
@@ -351,6 +354,13 @@ export function bunker(root, o) {
   const go = () => { resize(); hud(); raf = requestAnimationFrame(loop); };
   let loaded = 0; const ready = () => { if (++loaded === 2) go(); };
   sheet.onload = ready; pet.onload = ready; sheet.onerror = ready; pet.onerror = ready;
-  function stop() { if (stopped) return; stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
+  // ---------- pause ----------
+  const pause = (on) => { if (S.over || S.ended) return; S.paused = on; $("#bd-paused").hidden = !on; $("#bd-pause").textContent = on ? "▶" : "⏸"; };
+  $("#bd-pause").onclick = () => pause(!S.paused);
+  $("#bd-resume").onclick = () => pause(false);
+  $("#bd-quit").onclick = () => { if (S.ended) return; S.ended = true; stop(); o.onEnd({ wave: S.wave, kills: S.kills, right: S.right, answered: S.answered }); };
+  const onVis = () => { if (document.hidden && S.phase === "play") pause(true); };
+  document.addEventListener("visibilitychange", onVis);
+  function stop() { if (stopped) return; document.removeEventListener("visibilitychange", onVis); stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
   return stop;
 }

@@ -1791,3 +1791,11 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .gtile.gbunker{background:linear-gradient(135deg,#1d2a1a,#2b1f2e);color:#eef5e8;border-color:#4f5d34}
 .gtile.gbunker span{color:#cdd8c4}.gtile.gbunker .best{color:#a8f59a}
 @media (min-width:700px){.bd-opt{font-size:15px}.bd-q{font-size:17px}}
+.bd{position:relative}
+.bd-pause{background:#2a3240;color:#fff;border:0;border-radius:8px;width:30px;height:28px;font-size:14px;cursor:pointer;flex:none}
+.bd-paused{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(8,10,16,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:14px}
+.bd-paused[hidden]{display:none}
+.bd-paused>div{display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:center;color:#eef3fa;width:min(280px,80%)}
+.bd-paused b{font-size:26px;font-weight:900}.bd-paused span{color:#b8c3d2;font-size:14px;margin-bottom:6px}
+.bd-resume{background:#4be37a;color:#0b2414;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:900;font-size:17px;cursor:pointer}
+.bd-quit{background:transparent;color:#ffb4aa;border:1.5px solid #5a3036;border-radius:12px;padding:10px;font:inherit;font-weight:700;cursor:pointer}
