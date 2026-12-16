@@ -10,13 +10,19 @@
 //   opts.onAnswer(q, ok)   opts.onEnd({ wave, kills, right, answered })   opts.alive() -> false when you leave
 //   opts.sound    play sounds?   opts.buzz(pattern)   opts.skipIntro
 
-const WAVE_KILLS = (w) => Math.min(12, 10 + Math.floor((w - 1) / 2));
+// kills to clear a wave: 10-12 early on, then one more every wave from 17 (max 20)
+const WAVE_KILLS = (w) => (w < 17 ? Math.min(12, 10 + Math.floor((w - 1) / 2)) : Math.min(20, 12 + (w - 16)));
 const TYPES = {
   walker: { hp: 1, travel: 15, anim: 1, size: 1, tint: null },
   runner: { hp: 1, travel: 9, anim: 1.7, size: 0.92, tint: "rgba(120,255,140,.28)" },
   brute: { hp: 3, travel: 18, anim: 0.75, size: 1.38, tint: "rgba(255,60,40,.30)" },
   // every 5th wave: the Mother Parasite (huge, slow, 10 hits, its leap does 2 damage)
   mother: { hp: 10, travel: 26, anim: 0.55, size: 1.95, tint: "rgba(150,0,70,.40)", dmg: 2 },
+  // wave 18+: purple Splitters. Kill one and it bursts into 2 small fast ones.
+  splitter: { hp: 2, travel: 15, anim: 1.1, size: 1.08, tint: "rgba(150,70,255,.42)" },
+  spawnling: { hp: 1, travel: 6.5, anim: 2, size: 0.6, tint: "rgba(200,140,255,.4)" },
+  // boss every 5 waves: the Titan. Walks in slow, pounds the bunker when it gets there (doesn't leap), more HP each time.
+  titan: { hp: 14, travel: 30, anim: 0.8, size: 2.05, tint: null, sheet: "walk", boss: true },
 };
 // The three sprite sheets (run / die / jump), all rendered from the same camera. "box" is each sheet's crop in
 // world units, so they line up and draw at the same size as the run.
@@ -24,6 +30,7 @@ const SHEETS = {
   run: { url: "/img/bunker-alien.webp", frames: 14, fw: 123, fh: 180, box: { l: -58.43, r: 61.71, t: 71.98, b: -103.51 } },
   die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
   jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
+  walk: { url: "/img/bunker-titan.webp", frames: 16, fw: 181, fh: 220, box: { l: -74.72, r: 81.75, t: 86.62, b: -103.18 } },
 };
 const SUPPLY_AMMO = 15, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
 const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, CROUCH = 0.9, LEAP = 0.75;
@@ -107,21 +114,26 @@ export function bunker(root, o) {
   };
 
   // ---------- spawning & waves ----------
-  const speedMul = () => Math.min(1.7, 1 + (S.wave - 1) * 0.08);
-  const spawnGap = () => Math.max(1.25, 3.3 - (S.wave - 1) * 0.28);
+  const speedMul = () => Math.min(1.7, 1 + (S.wave - 1) * 0.08) + Math.min(0.2, Math.max(0, S.wave - 15) * 0.02);
+  const spawnGap = () => Math.max(S.wave > 15 ? 1.05 : 1.25, 3.3 - (S.wave - 1) * 0.28);
   const spawn = () => {
     const r = Math.random(), w = S.wave;
-    const type = w >= 2 && r < Math.min(0.22, 0.08 + w * 0.025) ? "brute" : w >= 1 && r < Math.min(0.55, 0.2 + w * 0.06) ? "runner" : "walker";
+    const split = w >= 20 ? 0.14 : w >= 18 ? 0.07 : 0;
+    const type = r < split ? "splitter" : w >= 2 && r < split + Math.min(0.22, 0.08 + w * 0.025) ? "brute" : w >= 1 && r < split + Math.min(0.55, 0.2 + w * 0.06) ? "runner" : "walker";
     const lanes = [-0.78, -0.45, -0.12, 0.2, 0.52, 0.82], used = S.aliens.filter((a) => a.z > 0.7).map((a) => a.lane);
     const free = lanes.filter((l) => !used.includes(l)); const lane = (free.length ? free : lanes)[Math.floor(Math.random() * (free.length || lanes.length))];
-    S.aliens.push({ type, z: 1, lane, hp: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
+    S.aliens.push({ type, z: 1, lane, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
   };
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
     for (const a of S.aliens) if (!a.dead) { a.dead = 0.001; burst(project(a), 18, "#7dff6a"); }
-    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; S.waveT = 0; S.dropped = S.wave % 2 === 0; S.dropAt = 0; // supply drops on waves 1, 3, 5… sfx.perk(); hud();
-    if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return; S.banner = { text: "⚠ MOTHER PARASITE", sub: "Takes 10 hits. Don't let it reach you!", t: 2.2 }; sfx.boom(); S.shake = 0.4;
-      S.aliens.push({ type: "mother", z: 1, lane: 0, hp: TYPES.mother.hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
+    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; S.waveT = 0; S.dropped = S.wave % 2 === 0; S.dropAt = 0; sfx.perk(); hud(); // supply drops on waves 1, 3, 5…
+    if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return;
+      const n = S.wave / 5, hp = TYPES.titan.hp + (n - 1) * 4; // 14, 18, 22, 26…
+      S.banner = { text: "⚠ THE TITAN", sub: `${hp} hits to bring it down`, t: 2.4 }; sfx.boom(); S.shake = 0.6; o.buzz?.([120, 60, 120]);
+      S.aliens.push({ type: "titan", z: 1, lane: (Math.random() - 0.5) * 0.4, hp, max: hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 });
+      if (S.wave >= 15) S.aliens.push({ type: "mother", z: 1, lane: 0.55, hp: TYPES.mother.hp, max: TYPES.mother.hp, frame: 5, seed: 6, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
+    S.stampede = S.wave >= 12 && Math.random() < 0.35 ? 8 + Math.random() * 10 : 0;
   };
 
   // ---------- effects ----------
@@ -136,7 +148,7 @@ export function bunker(root, o) {
     setTimeout(() => { if (stopped) return;
       sfx.boom(); S.shake = 0.8; S.flash = 0.7; o.buzz?.([100, 40, 120]);
       for (const a of S.aliens) { if (a.dead) continue; const q = project(a); S.fx.push({ boom: true, x: q.x, y: q.y - q.h * 0.4, t: 0, life: 0.7, r: Math.max(30, q.h * 0.7) }); burst(q, 16, "#ffb347");
-        if (a.type === "mother") { a.hp -= 5; if (a.hp <= 0) damage(a); else a.hitFlash = 0.3; } else { a.hp = 1; damage(a); } }
+        if (a.type === "mother" || a.type === "titan") { a.hp -= 5; if (a.hp <= 0) { a.hp = 1; damage(a); } else a.hitFlash = 0.3; } else { a.hp = 1; damage(a); } }
       pop("AIRSTRIKE!", W / 2, H * 0.32, "#ffb347", 0.08); hud();
     }, 650);
   };
@@ -190,11 +202,17 @@ export function bunker(root, o) {
       a.dead = 0.001; S.kills++; S.waveKills++; burst(q, 22, "#5df04a"); sfx.kill(); o.buzz?.([15]);
       if (a.leap) pop("MID-AIR!", W / 2, H * 0.42, "#7dd3ff");
       if (a.type === "mother") { S.banner = { text: "MOTHER DOWN", sub: "+5 ammo", t: 1.8, small: true }; S.ammo = Math.min(MAX_AMMO, S.ammo + 5); S.shake = 0.5; sfx.boom(); }
+      if (a.type === "titan") { S.banner = { text: "TITAN DOWN!", sub: "+10 ammo · +1 HP", t: 2, small: true }; S.ammo = Math.min(MAX_AMMO + 10, S.ammo + 10); if (S.hp < MAXHP) S.hp++; S.shake = 0.9; S.flash = 0.5; sfx.boom(); o.buzz?.([100, 50, 150]);
+        for (let i = 0; i < 4; i++) S.fx.push({ boom: true, x: q.x + (Math.random() - 0.5) * q.h * 0.5, y: q.y - q.h * (0.2 + Math.random() * 0.6), t: -i * 0.12, life: 0.8, r: q.h * 0.45 }); }
+      if (a.type === "splitter") { pop("SPLIT!", q.x, q.y - q.h, "#c69bff", 0.05);
+        for (const d of [-0.2, 0.2]) S.aliens.push({ type: "spawnling", z: a.z, lane: Math.max(-0.9, Math.min(0.9, a.lane + d)), hp: 1, max: 1, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); }
       S.multi = S.t - (S.lastKill || -9) < 0.7 ? (S.multi || 1) + 1 : 1; S.lastKill = S.t;
       if (S.multi >= 2) S.fx = S.fx.filter((x) => !x.multi);
       if (S.multi >= 2) pop(S.multi === 2 ? "DOUBLE KILL" : S.multi === 3 ? "TRIPLE KILL" : "MULTI KILL!", W / 2, H * 0.3, "#ffd84a", 0.07);
       hud(); if (S.waveKills >= WAVE_KILLS(S.wave)) waveClear();
-    } else sfx.hit();
+    } else { sfx.hit();
+      if (a.type === "titan" && !a.summoned && a.hp <= a.max / 2) { a.summoned = true; pop("THE TITAN CALLS FOR HELP!", W / 2, H * 0.2, "#ff8a5a", 0.05); sfx.growl();
+        for (const l of [-0.6, 0.6]) S.aliens.push({ type: "runner", z: 1, lane: l, hp: 1, max: 1, frame: 0, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); } }
   };
   const fire = (px, py) => {
     if (S.phase !== "play" || S.over || S.paused) return;
@@ -295,7 +313,8 @@ export function bunker(root, o) {
   };
   const drawAlien = (a) => {
     const q = project(a), T = TYPES[a.type];
-    let key = "run", f = Math.floor(a.frame) % SHEETS.run.frames, scale = 1, lift = 0;
+    let key = T.sheet || "run", f = Math.floor(a.frame) % SHEETS[key].frames, scale = 1, lift = 0;
+    if (a.dead && T.sheet) { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - a.dead * 0.8); ctx.translate(q.x, q.y); ctx.rotate(-Math.min(1.3, a.dead * 1.4)); ctx.translate(-q.x, -q.y); drawSheet(key, a.type, f, q); ctx.restore(); return; }
     if (a.dead) { key = "die"; f = Math.min(15, 2 + Math.floor(a.dead * 13)); }
     else if (a.crouch != null) { key = "jump"; f = Math.min(5, Math.floor(a.crouch / CROUCH * 6)); }
     else if (a.leap != null) { const k = a.leap / LEAP; key = "jump"; f = 6 + Math.min(4, Math.floor(k * 5)); scale = 1 + k * k * 1.6; lift = Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5) * H * 0.42; }
@@ -309,7 +328,8 @@ export function bunker(root, o) {
     // hit box: the body (not the empty corners of the frame)
     const bw = q.h * 0.62 * scale, top = q.y - lift - q.h * scale * (a.crouch != null ? 0.85 : 1);
     a.box = { x0: q.x - bw / 2, x1: q.x + bw / 2, y0: top, y1: q.y - lift, w: bw }; void r;
-    if ((a.type === "brute" || a.type === "mother") && !a.dead) { const hb = Math.max(26, bw * 0.7), by = top - 10; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, 7); ctx.fillStyle = a.type === "mother" ? "#ff3fa0" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / T.hp), 5); }
+    if ((a.max || T.hp) > 1 && !a.dead) { const hb = Math.max(26, bw * (T.boss ? 0.9 : 0.7)), by = top - 10, th = T.boss ? 8 : 5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, th + 2); ctx.fillStyle = T.boss ? "#ffb347" : a.type === "mother" ? "#ff3fa0" : a.type === "splitter" ? "#b388ff" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / (a.max || T.hp)), th);
+      if (T.boss) { ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(10, Math.round(H * 0.03))}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("TITAN", q.x, by - 4); } }
   };
   const drawCrate = (c) => {
     const r = c.r; ctx.save();
@@ -442,13 +462,19 @@ export function bunker(root, o) {
         S.waveT = (S.waveT || 0) + dt;
         if (!S.dropped && !S.crate && S.waveT > (S.dropAt ||= 10 + Math.random() * 14)) dropCrate();
         const alive = S.aliens.filter((a) => !a.dead).length;
-        if (S.nextSpawn <= 0 && alive < 4 + S.wave) { spawn(); S.nextSpawn = spawnGap() * (0.75 + Math.random() * 0.5); }
+        if (S.stampede && S.waveT > S.stampede) { S.stampede = 0; S.banner = { text: "⚠ STAMPEDE", sub: "Here they come!", t: 1.6, small: true }; sfx.growl();
+          for (let i = 0; i < 5; i++) setTimeout(() => { if (!stopped && !S.over) S.aliens.push({ type: "runner", z: 1, lane: -0.8 + i * 0.4, hp: 1, max: 1, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 }); }, i * 380); }
+        if (S.nextSpawn <= 0 && alive < Math.min(13, 4 + S.wave)) { spawn(); S.nextSpawn = spawnGap() * (0.75 + Math.random() * 0.5); }
       }
       for (const a of S.aliens) {
         const T = TYPES[a.type];
         if (a.dead) { a.dead += dt; continue; }
         a.hitFlash = Math.max(0, a.hitFlash - dt);
-        if (a.z > 0) { a.z = Math.max(0, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
+        const stopZ = T.boss ? 0.2 : 0; // the Titan stops a little way out so you can still see all of it
+        if (a.z > stopZ) { a.z = Math.max(stopZ, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
+        else if (!S.over && T.boss) { a.frame += dt * 10 * slow; a.atk += dt * slow;
+          if (a.atk >= 2.2) { a.atk = 0; S.hp = Math.max(0, S.hp - 1); S.hurt = 1; S.shake = 0.7; sfx.boom(); o.buzz?.([90, 40, 90]); hud(); pop("POUND!", W / 2, H * 0.5, "#ff8a5a", 0.06);
+            if (S.hp <= 0) { S.over = true; S.banner = { text: "BUNKER OVERRUN", sub: `Wave ${S.wave} · ${S.kills} kills`, t: 2.2 }; end(); } } }
         else if (!S.over) { // at the wall: it crouches, then leaps over the sandbags at your Maniac (your last chance to shoot it)
           if (a.crouch == null && a.leap == null) { a.crouch = 0; sfx.growl(); }
           if (a.crouch != null) { a.crouch += dt * slow; if (a.crouch >= CROUCH) { a.crouch = null; a.leap = 0; } }
@@ -508,7 +534,7 @@ export function bunker(root, o) {
   document.addEventListener("visibilitychange", onVis);
   const onTurn = () => { if (sideways?.matches) pause(true); };
   sideways?.addEventListener?.("change", onTurn);
-  try { if (localStorage.getItem("sm-bd-debug")) window.__bd = { S, dropCrate, crateAt, hud }; } catch {} // test hook only
+  try { if (localStorage.getItem("sm-bd-debug")) window.__bd = { S, dropCrate, crateAt, hud, waveClear }; } catch {} // test hook only
   function stop() { clearInterval(S.supplyTick); if (stopped) return; document.removeEventListener("visibilitychange", onVis); sideways?.removeEventListener?.("change", onTurn); try { RO?.disconnect(); } catch {} stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
   return stop;
 }
