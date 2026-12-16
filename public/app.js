@@ -4152,12 +4152,12 @@ route(/^\/cram\/([\w-]+)\/(rapid|speed|missed|tricky|new|hard)$/, async (id, mod
 
 // ---------- Games (one class at a time): Match Rush, Sort It, True or False Blitz ----------
 const GAMES = [
+  ["bunker", "Bunker Defense", "Aliens are running at your bunker. Tap to shoot. Out of ammo? Answer questions to reload, fast. Wrong answers jam the gun.", "kills"],
   ["boss", "Boss Battle", "Your Maniac vs a boss. Right answers hit it, wrong answers get you hit. Chain combos, fill your power meter, then let it rip.", "pts"],
   ["fall", "Falling Words", "A meaning falls from the top. Tap the right word before it lands. If you have a Maniac, it lands on them! 3 lives, and it speeds up as you go.", "pts"],
   ["match", "Match Rush", "Beat the clock. Match terms to meanings. Every cleared board adds 8 seconds, every wrong pair costs 3.", "pairs"],
   ["sort", "Sort It", "The look-alike stuff from your \"A vs B\" cards. Sort each example into the right term.", "%"],
   ["tf", "True or False Blitz", "60 seconds. Does this term mean this? Tap, or use the arrow keys. Wrong answers cost a point.", "pts"],
-  ["bunker", "Bunker Defense", "Aliens are running at your bunker. Tap to shoot. Out of ammo? Answer questions to reload, fast. Wrong answers jam the gun.", "kills"],
 ];
 // Bunker Defense saves its best as wave * 1000 + kills, so a later wave always beats more kills on an earlier one.
 const fmtScore = (k, v) => (k === "bunker" ? `Wave ${Math.floor(v / 1000)} (${plural(v % 1000, "kill")})` : `${v} ${GAMES.find((g) => g[0] === k)?.[3] || ""}`);
