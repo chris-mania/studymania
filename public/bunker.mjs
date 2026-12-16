@@ -239,10 +239,10 @@ export function bunker(root, o) {
     S.q = o.nextQ();
     $("#bd-q").innerHTML = S.q.html; $("#bd-q").classList.toggle("long", !!S.q.long);
     $("#bd-opts").innerHTML = S.q.opts.map((t, i) => `<button type="button" class="bd-opt" data-i="${i}">${t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</button>`).join("");
-    root.querySelectorAll(".bd-opt").forEach((b) => (b.onclick = () => answer(+b.dataset.i, b)));
+    root.querySelectorAll("#bd-opts .bd-opt").forEach((b) => (b.onclick = () => answer(+b.dataset.i, b)));
   };
   const answer = (i, btn) => {
-    if (S.phase !== "play" || S.over || S.paused || performance.now() < S.jamUntil) return;
+    if (S.phase !== "play" || S.over || S.paused || S.supply || performance.now() < S.jamUntil) return;
     const q = S.q, ok = q.opts[i] === q.ans; S.answered++;
     o.onAnswer(q, ok);
     const term = $("#bd-term");
@@ -256,7 +256,7 @@ export function bunker(root, o) {
       hud(); setTimeout(showQ, 180);
     } else {
       S.streak = 0; sfx.jam(); o.buzz?.([40, 40, 40]);
-      btn.classList.add("no"); root.querySelectorAll(".bd-opt").forEach((b) => { b.disabled = true; if (q.opts[+b.dataset.i] === q.ans) b.classList.add("ok"); });
+      btn.classList.add("no"); root.querySelectorAll("#bd-opts .bd-opt").forEach((b) => { b.disabled = true; if (q.opts[+b.dataset.i] === q.ans) b.classList.add("ok"); });
       S.jamUntil = performance.now() + JAM_MS; term.classList.remove("good", "bad"); void term.offsetWidth; term.classList.add("bad", "jammed");
       setTimeout(() => { term.classList.remove("jammed"); showQ(); }, JAM_MS); hud();
     }
