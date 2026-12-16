@@ -25,7 +25,7 @@ const SHEETS = {
   die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
   jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
 };
-const SUPPLY_AMMO = 20, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
+const SUPPLY_AMMO = 15, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
 const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, CROUCH = 0.9, LEAP = 0.75;
 
 export function bunker(root, o) {
