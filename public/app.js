@@ -4241,7 +4241,28 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
   const here = location.hash, tok = (GAME_TOK = {}); // a newer game (even of the same kind) retires this one
   const alive = () => { if (location.hash !== here || GAME_TOK !== tok) { stop(); return false; } return !G.dead; };
   const meta = GAMES.find((g) => g[0] === kind);
-  const hud = (right) => `<div class="sess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><div class="hud">${right}</div></div>${classTag(d.course)}<div class="kicker">${meta[1]}</div>`;
+  const hud = (right) => `<div class="sess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><button type="button" class="btn ghost small gpause" id="gpause" aria-label="Pause">⏸</button><div class="hud">${right}</div></div>${classTag(d.course)}<div class="kicker">${meta[1]}</div>`;
+  // ⏸ Pause, for every game: freezes the clock / falling word / boss timer. Leaving the app pauses too.
+  const pauseGame = (on) => {
+    if (G.dead || !!G.paused === on || kind === "bunker") return;
+    const sess = app.querySelector(".sess"); if (!sess) return;
+    if (on) {
+      G.paused = true; G.pausedAt = performance.now();
+      const bar = $("btbar"); if (bar) { bar.style.transition = "none"; bar.style.width = getComputedStyle(bar).width; }
+      const ov = document.createElement("div"); ov.className = "gpaused"; ov.id = "gpaused";
+      ov.innerHTML = `<div><b>⏸ Paused</b><span>Take your time. Nothing moves until you're back.</span><button type="button" class="btn primary block" id="gp-res">▶ Resume</button><a class="btn ghost block" href="#/games/${id}">Quit game</a></div>`;
+      sess.appendChild(ov); ov.querySelector("#gp-res").onclick = () => pauseGame(false);
+    } else {
+      const gap = performance.now() - G.pausedAt; G.paused = false;
+      if (G.end) G.end += gap; if (G.t0) G.t0 += gap; G.last = 0;
+      const bar = $("btbar"); if (bar && G.tmax) { const left = Math.max(0, G.tmax - (performance.now() - G.t0) / 1000); requestAnimationFrame(() => { bar.style.transition = `width ${left}s linear, background-color 1s`; bar.style.width = "0%"; }); }
+      $("gpaused")?.remove();
+    }
+  };
+  const onPauseClick = (e) => { if (e.target.closest?.("#gpause")) pauseGame(!G.paused); };
+  const onHide = () => { if (document.hidden) pauseGame(true); };
+  document.addEventListener("click", onPauseClick); document.addEventListener("visibilitychange", onHide);
+  cleanupFns.push(() => { document.removeEventListener("click", onPauseClick); document.removeEventListener("visibilitychange", onHide); });
   const distract = (k, n) => shuffle(gw.filter((x) => x.id !== k.id && x.term !== k.term)).slice(0, n);
   const over = async (score, higherBetter = true, head = "", xpBasis = score) => {
     stop();
@@ -4353,7 +4374,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     const tick = (t) => {
       if (!alive()) return;
       if (!G.last) G.last = t; const dt = Math.min(0.1, (t - G.last) / 1000); G.last = t;
-      if (!G.pause) {
+      if (!G.pause && !G.paused) {
         // With a Maniac the drop has less distance to fall, so it falls slower: same time to impact as before.
         const my = maxY(), f = fpet ? my / Math.max(1, 300 - drop.offsetHeight - 8) : 1; // 300 = the arena height without a Maniac
         G.y += G.speed * f * dt; if (G.y >= my) { G.y = my; lose(-1); } drop.style.transform = `translateY(${G.y}px)`;
@@ -4394,6 +4415,8 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     app.innerHTML = `<div class="sess bdsess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><span class="bd-title">🛡️ Bunker Defense</span></div><div id="bdroot"></div></div>`;
     G.stopBunker = bunker($("bdroot"), {
       petSrc, sprite: "/img/bunker-alien.webp", frames: 14, fw: 123, fh: 180, sound: store.get("sm-sound", true), buzz, alive,
+      // supply drop: quick "which word is this?" questions, like Falling Words (short, fast)
+      quickQ: () => { const k = pick(), others = shuffle(words.filter((x) => x.term !== k.term)).slice(0, 3).map((x) => x.term); return { k, html: `Which word?<span class="sub">${esc(k.simple || k.definition || "")}</span>`, opts: shuffle([k.term, ...others]), ans: k.term }; },
       nextQ, onAnswer: (q, ok) => { if (q.k) (ok ? G.right : G.missed).push(q.k); else if (q.qid) examGraded.push({ q, ok, pick: null }); },
       onEnd: ({ wave, kills }) => {
         if (examGraded.some((g) => !g.ok)) examMissSave(id, examGraded);
@@ -4472,7 +4495,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
       $("bt").textContent = G.left;
       G.tmax = G.left; clearInterval(G.tick); G.tick = setInterval(() => {
         if (!alive()) return clearInterval(G.tick);
-        if (G.busy) return;
+        if (G.busy || G.paused) return;
         const tm = G.tmax || (G.tmax = timerMax());
         G.left = Math.max(0, tm - Math.floor((performance.now() - G.t0) / 1000)); $("bt").textContent = G.left; $("bt").classList.toggle("low", G.left <= 3); $("btbar")?.classList.toggle("low", G.left <= 3);
         if (G.left <= 0) answer(-1, opts);
@@ -4604,6 +4627,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     };
     const tick = (ts) => {
       if (!alive()) return;
+      if (G.paused) { G.last = ts; G.raf = requestAnimationFrame(tick); return; }
       if (!G.last) G.last = ts; G.left -= Math.min(0.1, (ts - G.last) / 1000); G.last = ts;
       if (!$("mt")) return stop(); // you left the game: stop the clock
       const l = Math.max(0, G.left); $("mt").textContent = Math.ceil(l);
@@ -4666,10 +4690,11 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
       G.to = setTimeout(() => { G.lock = false; if (alive()) next(); }, ok ? 220 : 1100);
     };
     app.querySelectorAll("[data-tf]").forEach((b) => (b.onclick = () => ans(b.dataset.tf === "1")));
-    G.key = (e) => { if (e.key === "ArrowRight") { e.preventDefault(); ans(true); } if (e.key === "ArrowLeft") { e.preventDefault(); ans(false); } };
+    G.key = (e) => { if (G.paused) return; if (e.key === "ArrowRight") { e.preventDefault(); ans(true); } if (e.key === "ArrowLeft") { e.preventDefault(); ans(false); } };
     document.addEventListener("keydown", G.key);
     const tick = () => {
       if (!alive()) return;
+      if (G.paused) { G.raf = requestAnimationFrame(tick); return; }
       const l = G.end - performance.now(); $("bt").textContent = Math.max(0, Math.ceil(l / 1000));
       const bar = $("bbar"); bar.style.width = Math.max(0, l / 600) + "%"; bar.className = l < 10000 ? "low" : "";
       if (l <= 0) return over(G.score);

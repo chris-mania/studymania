@@ -25,15 +25,19 @@ const SHEETS = {
   die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
   jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
 };
+const SUPPLY_AMMO = 20, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
 const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, CROUCH = 0.9, LEAP = 0.75;
 
 export function bunker(root, o) {
   root.innerHTML = `<div class="bd">
     <div class="bd-hud"><button type="button" class="bd-pause" id="bd-pause" aria-label="Pause">⏸</button><span class="bd-w">WAVE <b id="bd-wave">1</b></span><span class="bd-k">☠ <b id="bd-kills">0</b></span>
       <span class="bd-hp" id="bd-hp" aria-label="Bunker health"></span><span class="bd-ammo" id="bd-ammo"><i id="bd-bul"></i><b id="bd-an">0</b></span></div>
-    <div class="bd-field" id="bd-field"><canvas id="bd-cv"></canvas><button type="button" class="bd-skip" id="bd-skip">Skip ▶</button></div>
+    <div class="bd-field" id="bd-field"><canvas id="bd-cv"></canvas><button type="button" class="bd-skip" id="bd-skip">Skip ▶</button><button type="button" class="bd-strike" id="bd-strike" hidden>✈ AIRSTRIKE</button></div>
     <div class="bd-term" id="bd-term"><div class="bd-top"><span class="bd-tag">AMMO TERMINAL</span><span class="bd-streak" id="bd-streak"></span></div>
       <div class="bd-q" id="bd-q"></div><div class="bd-opts" id="bd-opts"></div><div class="bd-jam" id="bd-jam"><b>⚠ GUN JAMMED</b><i></i></div></div>
+    <div class="bd-supply" id="bd-supply" hidden><div class="bds-in"><div class="bds-head"><b>📦 SUPPLY DROP</b><span id="bds-time">30</span></div>
+      <div class="bds-sub">Get <b>3 in a row</b> in 30 seconds for <b>+${SUPPLY_AMMO} ammo</b>. One miss and the crate's empty.</div>
+      <div class="bds-dots" id="bds-dots"></div><div class="bds-bar"><i id="bds-bar"></i></div><div class="bd-q" id="bds-q"></div><div class="bd-opts" id="bds-opts"></div></div></div>
     <div class="bd-paused" id="bd-paused" hidden><div><b>⏸ Paused</b><span>The aliens are frozen. Take your time.</span>
       <button type="button" class="bd-resume" id="bd-resume">▶ Resume</button><button type="button" class="bd-quit" id="bd-quit">End game</button></div></div>
   </div>`;
@@ -108,8 +112,8 @@ export function bunker(root, o) {
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
     for (const a of S.aliens) if (!a.dead) { a.dead = 0.001; burst(project(a), 18, "#7dff6a"); }
-    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; sfx.perk(); hud();
-    if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return; S.banner = { text: "⚠ MOTHER PARASITE", sub: "10 hits. Aim for the head!", t: 2.2 }; sfx.boom(); S.shake = 0.4;
+    S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; S.waveT = 0; S.dropped = false; S.dropAt = 0; sfx.perk(); hud();
+    if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return; S.banner = { text: "⚠ MOTHER PARASITE", sub: "Takes 10 hits. Don't let it reach you!", t: 2.2 }; sfx.boom(); S.shake = 0.4;
       S.aliens.push({ type: "mother", z: 1, lane: 0, hp: TYPES.mother.hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
   };
 
@@ -117,6 +121,49 @@ export function bunker(root, o) {
   const burst = (pt, n, col) => { for (let i = 0; i < n; i++) S.fx.push({ x: pt.x, y: pt.y - pt.h * 0.6, vx: (Math.random() - 0.5) * 260 * (0.4 + pt.p), vy: (Math.random() - 0.9) * 240 * (0.4 + pt.p), life: 0.6 + Math.random() * 0.4, t: 0, col, r: 2 + Math.random() * 4 * (0.4 + pt.p) }); };
   const muzzle = () => { const c = cannon(); return { x: c.x + Math.cos(c.a) * c.len, y: c.y + Math.sin(c.a) * c.len }; };
   const cannon = () => { const x = W * 0.6, y = H + H * 0.06, tx = S.aim.x * W, ty = Math.min(S.aim.y * H, wallTop() - 8); const a = Math.atan2(ty - y, tx - x); return { x, y, a: Math.max(-Math.PI + 0.1, Math.min(-0.1, a)), len: H * 0.34 * (1 - S.recoil * 0.12) }; };
+
+  // ---------- ✈ airstrike: a bomber sweeps the field and blows up everything on it ----------
+  const airstrike = () => {
+    if (!S.strike || S.phase !== "play" || S.over || S.paused || S.supply) return;
+    S.strike = false; S.bomber = { t: 0 }; hud(); sfx.growl();
+    setTimeout(() => { if (stopped) return;
+      sfx.boom(); S.shake = 0.8; S.flash = 0.7; o.buzz?.([100, 40, 120]);
+      for (const a of S.aliens) { if (a.dead) continue; const q = project(a); S.fx.push({ boom: true, x: q.x, y: q.y - q.h * 0.4, t: 0, life: 0.7, r: Math.max(30, q.h * 0.7) }); burst(q, 16, "#ffb347");
+        if (a.type === "mother") { a.hp -= 5; if (a.hp <= 0) damage(a); else a.hitFlash = 0.3; } else { a.hp = 1; damage(a); } }
+      pop("AIRSTRIKE!", W / 2, H * 0.32, "#ffb347", 0.08); hud();
+    }, 650);
+  };
+  $("#bd-strike").onclick = airstrike;
+
+  // ---------- 📦 supply drop: shoot the crate before it lands, then get 3 in a row in 30s ----------
+  const dropCrate = () => { S.crate = { x: W * (0.28 + Math.random() * 0.44), t: 0, sway: Math.random() * 6 }; S.dropped = true; pop("📦 SUPPLY DROP! Shoot it!", W / 2, H * 0.12, "#ffd84a", 0.05); sfx.perk(); };
+  const crateAt = () => { const c = S.crate, k = Math.min(1, c.t / SUPPLY_FALL), gy = horizon() + (wallTop() - horizon()) * 0.5;
+    return { x: c.x + Math.sin(c.t * 1.6 + c.sway) * W * 0.04, y: -H * 0.12 + (gy + H * 0.12) * k, r: Math.max(20, H * 0.07) }; };
+  const openSupply = () => {
+    const p = crateAt(); S.crate = null; burst({ x: p.x, y: p.y + p.r, h: p.r * 2, p: 0.6 }, 18, "#ffd84a"); sfx.perk();
+    S.supply = { i: 0, end: performance.now() + SUPPLY_TIME * 1000, lock: false };
+    $("#bd-supply").hidden = false; $("#bd-pause").disabled = true; supplyQ();
+    S.supplyTick = setInterval(() => { if (!S.supply) return; const l = Math.max(0, S.supply.end - performance.now());
+      $("#bds-time").textContent = Math.ceil(l / 1000); $("#bds-bar").style.width = (l / (SUPPLY_TIME * 10)) + "%"; if (l <= 0) supplyDone(false, "Out of time"); }, 100);
+  };
+  const supplyQ = () => {
+    const sp = S.supply; if (!sp) return; const q = (sp.q = (o.quickQ || o.nextQ)());
+    $("#bds-dots").innerHTML = [0, 1, 2].map((i) => `<i class="${i < sp.i ? "on" : ""}"></i>`).join("");
+    $("#bds-q").innerHTML = q.html;
+    $("#bds-opts").innerHTML = q.opts.map((t2, i) => `<button type="button" class="bd-opt" data-i="${i}">${String(t2).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</button>`).join("");
+    root.querySelectorAll("#bds-opts .bd-opt").forEach((b) => (b.onclick = () => {
+      if (sp.lock) return; const ok = q.opts[+b.dataset.i] === q.ans; o.onAnswer(q, ok); S.answered++;
+      if (ok) { S.right++; b.classList.add("ok"); sp.i++; sfx.reload(); if (sp.i >= 3) return supplyDone(true); sp.lock = true; setTimeout(() => { sp.lock = false; supplyQ(); }, 250); }
+      else { b.classList.add("no"); root.querySelectorAll("#bds-opts .bd-opt").forEach((x) => { if (q.opts[+x.dataset.i] === q.ans) x.classList.add("ok"); }); supplyDone(false, "Wrong answer"); }
+    }));
+  };
+  const supplyDone = (won, why) => {
+    const sp = S.supply; if (!sp || sp.done) return; sp.done = true; sp.lock = true; clearInterval(S.supplyTick);
+    $("#bds-dots").innerHTML = [0, 1, 2].map((i) => `<i class="${i < sp.i ? "on" : ""}"></i>`).join("");
+    $("#bds-q").innerHTML = won ? `<div class="bds-win">🎉 +${SUPPLY_AMMO} AMMO</div>` : `<div class="bds-lose">${why}. The crate was empty.</div>`;
+    if (won) { S.ammo = Math.min(MAX_AMMO + SUPPLY_AMMO, S.ammo + SUPPLY_AMMO); sfx.perk(); o.buzz?.([20, 40, 20, 40, 60]); } else sfx.jam();
+    setTimeout(() => { if (stopped) return; S.supply = null; $("#bd-supply").hidden = true; $("#bd-pause").disabled = false; last = performance.now(); hud(); if (won) pop(`+${SUPPLY_AMMO} AMMO`, W * 0.6, H * 0.7, "#7dff8a", 0.07); }, won ? 1100 : 1600);
+  };
 
   // ---------- shooting ----------
   // hit boxes come from where each alien was actually drawn (running, crouching or mid-leap)
@@ -131,11 +178,9 @@ export function bunker(root, o) {
     return { a: best, end: best ? null : { x: m.x + Math.cos(ang) * 1400, y: m.y + Math.sin(ang) * 1400 } }; };
   const pop = (text, x, y, col = "#ffd84a", size = 0.055) => S.fx.push({ text, x, y, t: 0, life: 0.9, col, size, multi: /KILL/.test(text) });
   const damage = (a, py) => {
-    const b = a.box, head = b && py != null && py < b.y0 + (b.y1 - b.y0) * 0.2 && a.type !== "mother";
-    a.hp -= head ? 99 : 1; a.hitFlash = 0.15; const q = project(a); burst(q, 7, "#9cff7a");
+    a.hp -= 1; a.hitFlash = 0.15; const q = project(a); burst(q, 7, "#9cff7a");
     if (a.hp <= 0) {
       a.dead = 0.001; S.kills++; S.waveKills++; burst(q, 22, "#5df04a"); sfx.kill(); o.buzz?.([15]);
-      if (head) { pop("HEADSHOT +1", b.x0 + (b.x1 - b.x0) / 2, b.y0, "#ff6b5b"); S.ammo = Math.min(MAX_AMMO, S.ammo + 1); }
       if (a.leap) pop("MID-AIR!", W / 2, H * 0.42, "#7dd3ff");
       if (a.type === "mother") { S.banner = { text: "MOTHER DOWN", sub: "+5 ammo", t: 1.8, small: true }; S.ammo = Math.min(MAX_AMMO, S.ammo + 5); S.shake = 0.5; sfx.boom(); }
       S.multi = S.t - (S.lastKill || -9) < 0.7 ? (S.multi || 1) + 1 : 1; S.lastKill = S.t;
@@ -149,6 +194,7 @@ export function bunker(root, o) {
     S.aim = { x: px / W, y: py / H };
     if (S.ammo <= 0) { sfx.empty(); const am = $("#bd-ammo"); am.classList.remove("shake"); void am.offsetWidth; am.classList.add("shake"); const t = $("#bd-term"); t.classList.remove("nudge"); void t.offsetWidth; t.classList.add("nudge"); return; }
     S.ammo--; S.recoil = 1; sfx.shot(); o.buzz?.([8]);
+    if (S.crate) { const c = crateAt(); if (Math.hypot(px - c.x, py - (c.y + c.r * 0.4)) < c.r * 1.5) { const m0 = muzzle(); S.tracers.push({ x1: m0.x, y1: m0.y, x2: px, y2: py, t: 0 }); hud(); return openSupply(); } }
     py = Math.min(py, wallTop() - 8); S.aim = { x: px / W, y: py / H }; S.aimLock = S.t + 0.18; // the barrel stays on the shot
     const c = cannon(), m = muzzle(), base = Math.atan2(py - m.y, px - m.x);
     const angs = S.spread > 0 ? [base - 0.11, base, base + 0.11] : [base];
@@ -176,7 +222,8 @@ export function bunker(root, o) {
     $("#bd-hp").innerHTML = Array.from({ length: MAXHP }, (_, i) => `<i class="${i < S.hp ? "on" : ""}"></i>`).join("");
     $("#bd-an").textContent = S.ammo; $("#bd-bul").innerHTML = "▮".repeat(Math.min(S.ammo, 10)) + (S.ammo > 10 ? "+" : "");
     $("#bd-ammo").classList.toggle("empty", S.ammo === 0);
-    $("#bd-streak").innerHTML = S.spread > 0 ? `💥 Spread x${S.spread}` : S.streak >= 2 ? `🔥 ${S.streak} in a row` : "";
+    $("#bd-streak").innerHTML = S.spread > 0 ? `💥 Spread x${S.spread}` : S.streak >= 2 ? `🔥 ${S.streak} in a row${S.streak < 10 && !S.strike ? ` · ${10 - S.streak} to ✈` : ""}` : "";
+    $("#bd-strike").hidden = !S.strike;
   }
 
   // ---------- ammo terminal (questions) ----------
@@ -193,10 +240,11 @@ export function bunker(root, o) {
     o.onAnswer(q, ok);
     const term = $("#bd-term");
     if (ok) {
-      S.right++; S.streak++; S.ammo = Math.min(MAX_AMMO, S.ammo + RELOAD); sfx.reload(); o.buzz?.([10, 30, 10]);
+      S.right++; S.streak++; const bonus = Math.min(4, S.streak - 1), got = RELOAD + bonus; S.ammo = Math.min(MAX_AMMO, S.ammo + got); sfx.reload(); o.buzz?.([10, 30, 10]);
       btn.classList.add("ok"); term.classList.remove("good", "bad"); void term.offsetWidth; term.classList.add("good");
-      S.fx.push({ text: `+${RELOAD} AMMO`, x: W * 0.6, y: H * 0.78, t: 0, life: 0.9, col: "#7dff8a" });
-      if (S.streak % 5 === 0) { if (S.hp < MAXHP) S.hp++; S.slowUntil = S.t + 3; S.banner = { text: "BUNKER REPAIRED", sub: "+1 HP · aliens slowed", t: 1.6, small: true }; sfx.perk(); }
+      S.fx.push({ text: `+${got} AMMO${bonus ? " 🔥" : ""}`, x: W * 0.6, y: H * 0.78, t: 0, life: 0.9, col: "#7dff8a" });
+      if (S.streak % 10 === 0 && !S.strike) { S.strike = true; S.banner = { text: "✈ AIRSTRIKE READY", sub: "Tap the button whenever you want", t: 2, small: true }; sfx.perk(); }
+      else if (S.streak % 5 === 0) { if (S.hp < MAXHP) S.hp++; S.slowUntil = S.t + 3; S.banner = { text: "BUNKER REPAIRED", sub: "+1 HP · aliens slowed", t: 1.6, small: true }; sfx.perk(); }
       else if (S.streak % 3 === 0) { S.spread = 3; S.banner = { text: "SPREAD SHOT", sub: "Next 3 shots fire 3 bullets", t: 1.4, small: true }; sfx.perk(); }
       hud(); setTimeout(showQ, 180);
     } else {
@@ -256,6 +304,19 @@ export function bunker(root, o) {
     a.box = { x0: q.x - bw / 2, x1: q.x + bw / 2, y0: top, y1: q.y - lift, w: bw }; void r;
     if ((a.type === "brute" || a.type === "mother") && !a.dead) { const hb = Math.max(26, bw * 0.7), by = top - 10; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, 7); ctx.fillStyle = a.type === "mother" ? "#ff3fa0" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / T.hp), 5); }
   };
+  const drawCrate = (c) => {
+    const r = c.r; ctx.save();
+    // parachute
+    ctx.fillStyle = "#e9e2d0"; ctx.beginPath(); ctx.arc(c.x, c.y - r * 1.9, r * 1.4, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#c94a3a"; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(c.x, c.y - r * 1.9); ctx.arc(c.x, c.y - r * 1.9, r * 1.4, Math.PI + i * Math.PI / 4, Math.PI + i * Math.PI / 4 + Math.PI / 8); ctx.fill(); }
+    ctx.strokeStyle = "rgba(240,235,220,.8)"; ctx.lineWidth = 1.2; for (const dx of [-1.3, -0.5, 0.5, 1.3]) { ctx.beginPath(); ctx.moveTo(c.x + dx * r, c.y - r * 1.9); ctx.lineTo(c.x + dx * 0.4 * r, c.y - r * 0.5); ctx.stroke(); }
+    // crate
+    ctx.fillStyle = "#8a6a3a"; ctx.fillRect(c.x - r * 0.75, c.y - r * 0.5, r * 1.5, r * 1.3); ctx.strokeStyle = "#5a4322"; ctx.lineWidth = 2; ctx.strokeRect(c.x - r * 0.75, c.y - r * 0.5, r * 1.5, r * 1.3);
+    // big bullseye
+    const pulse = 1 + Math.sin(S.t * 8) * 0.06;
+    for (const [k, col] of [[1, "#e23b2e"], [0.72, "#fff"], [0.45, "#e23b2e"], [0.2, "#fff"]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c.x, c.y + r * 0.15, r * 0.62 * k * pulse, 0, 7); ctx.fill(); }
+    ctx.restore();
+  };
   const drawBunker = (rise) => {
     const yOff = (1 - rise) * H * 0.5;
     ctx.save(); ctx.translate(0, yOff);
@@ -301,6 +362,7 @@ export function bunker(root, o) {
     S.tracers = S.tracers.filter((t) => t.t < 0.14);
     for (const p of S.fx) {
       p.t += dt; const k = 1 - p.t / p.life; if (k <= 0) continue;
+      if (p.boom) { const rr = p.r * (0.6 + p.t / p.life); const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr); g.addColorStop(0, `rgba(255,250,210,${k})`); g.addColorStop(0.4, `rgba(255,150,40,${k * 0.9})`); g.addColorStop(1, "rgba(120,40,10,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill(); continue; }
       if (p.flash) { const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46); g.addColorStop(0, `rgba(255,250,200,${k})`); g.addColorStop(1, "rgba(255,160,40,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, 46, 0, 7); ctx.fill(); continue; }
       if (p.text) { ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = p.col; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 4; ctx.font = `900 ${Math.round(H * (p.size || 0.06))}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.strokeText(p.text, p.x, p.y - p.t * 40); ctx.textAlign = "center"; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.restore(); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; ctx.fillStyle = p.col; ctx.globalAlpha = k; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
@@ -356,7 +418,7 @@ export function bunker(root, o) {
   const loop = (now) => {
     if (stopped) return;
     if (!o.alive()) return stop();
-    if (S.paused) { last = now; raf = requestAnimationFrame(loop); return; } // frozen: nothing moves
+    if (S.paused || S.supply) { last = now; raf = requestAnimationFrame(loop); return; } // frozen: nothing moves
     const dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
     if (!W) resize();
     if (!bg && W) bg = buildBg();
@@ -370,6 +432,8 @@ export function bunker(root, o) {
       const slow = S.t < S.slowUntil ? 0.4 : 1, read = S.q?.long ? 0.65 : 1;
       if (!S.over) {
         if (!S.banner || S.banner.small) S.nextSpawn -= dt;
+        S.waveT = (S.waveT || 0) + dt;
+        if (!S.dropped && !S.crate && S.waveT > (S.dropAt ||= 10 + Math.random() * 14)) dropCrate();
         const alive = S.aliens.filter((a) => !a.dead).length;
         if (S.nextSpawn <= 0 && alive < 4 + S.wave) { spawn(); S.nextSpawn = spawnGap() * (0.75 + Math.random() * 0.5); }
       }
@@ -391,6 +455,14 @@ export function bunker(root, o) {
       [...S.aliens].filter((a) => a.leap == null).sort((a, b) => b.z - a.z).forEach(drawAlien);
       drawBunker(1);
       S.aliens.filter((a) => a.leap != null && !a.dead).forEach(drawAlien); // leaping over the sandbags, in front of everything
+      if (S.crate) { S.crate.t += dt; const c = crateAt();
+        if (S.crate.t >= SUPPLY_FALL) { burst({ x: c.x, y: c.y + c.r, h: c.r * 2, p: 0.5 }, 10, "#9b8a6a"); pop("Supply lost", c.x, c.y, "#c9b8a0", 0.04); S.crate = null; }
+        else drawCrate(c); }
+      if (S.bomber) { S.bomber.t += dt; const k = S.bomber.t / 1.3, bx = -W * 0.2 + W * 1.4 * k, by = H * 0.12;
+        ctx.save(); ctx.fillStyle = "#2b3138"; ctx.translate(bx, by); ctx.beginPath(); ctx.ellipse(0, 0, W * 0.11, H * 0.025, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-W * 0.02, 0); ctx.lineTo(W * 0.03, -H * 0.09); ctx.lineTo(W * 0.06, -H * 0.09); ctx.lineTo(W * 0.04, 0); ctx.lineTo(W * 0.06, H * 0.09); ctx.lineTo(W * 0.03, H * 0.09); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-W * 0.11, 0); ctx.lineTo(-W * 0.14, -H * 0.04); ctx.lineTo(-W * 0.12, 0); ctx.fill(); ctx.restore();
+        if (S.bomber.t > 1.3) S.bomber = null; }
       if (S.t < S.slowUntil) { ctx.fillStyle = "rgba(90,160,255,.12)"; ctx.fillRect(0, 0, W, H); }
     }
     drawFx(dt);
@@ -413,6 +485,7 @@ export function bunker(root, o) {
   $("#bd-quit").onclick = () => { if (S.ended) return; S.ended = true; stop(); o.onEnd({ wave: S.wave, kills: S.kills, right: S.right, answered: S.answered }); };
   const onVis = () => { if (document.hidden && S.phase === "play") pause(true); };
   document.addEventListener("visibilitychange", onVis);
-  function stop() { if (stopped) return; document.removeEventListener("visibilitychange", onVis); stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
+  try { if (localStorage.getItem("sm-bd-debug")) window.__bd = { S, dropCrate, crateAt, hud }; } catch {} // test hook only
+  function stop() { clearInterval(S.supplyTick); if (stopped) return; document.removeEventListener("visibilitychange", onVis); stopped = true; cancelAnimationFrame(raf); window.removeEventListener("resize", resize); try { if (AC && AC.state !== "closed") AC.close().catch(() => {}); } catch {} }
   return stop;
 }
