@@ -1820,3 +1820,4 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
   body::after{content:"↻\A Turn your phone upright\A Study Mania works best straight up. Your game is paused.";white-space:pre-line;position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0f1218;color:#fff;font:800 20px/1.5 system-ui,sans-serif}
   body{overflow:hidden}
 }
+.needgrid .wide{grid-column:1/-1}

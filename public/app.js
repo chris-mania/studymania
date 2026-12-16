@@ -2644,22 +2644,23 @@ route(/^\/hard\/([\w-]+)$/, async (id) => {
 function studyGrid(c, n) {
   const id = c.id;
   const opt = (href, cls, icon, title, sub, badge) => `<a class="needopt ${cls}" href="#${href}"><span class="no-icon" aria-hidden="true">${icon}</span><div class="grow"><b>${title}</b><span>${sub}</span></div>${badge ? `<span class="no-badge">${badge}</span>` : `<span class="go-arrow">›</span>`}</a>`;
-  return `<div class="needgrid">
-    ${opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest")}
-    ${opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning")}
-    ${opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words")}
-    ${opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score")}
-    ${opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words")}
-    ${opt(`/more/${id}`, "o-more", "➕", "More practice", "More questions or words, the way you want")}
-    ${c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : ""}
-    ${c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : ""}
-    ${opt(`/guide/${id}`, "o-guide", "🖨️", "Study guide", "Print it, or save a PDF or Word file")}
-    ${opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram")}
-    </div>
-    <div class="needgrid needpair">
-    ${(() => { const r = (c.due || 0) + (c.retest || 0); return opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""); })()}
-    ${opt(`/lessons/${id}`, "o-lessons", "📖", "Lessons", "Pick words and do a quick lesson, anytime")}
-    </div>`;
+  // one grid, no gaps: Review + Lessons always end as a pair; if the rest is an odd number, the study guide goes full width
+  const r = (c.due || 0) + (c.retest || 0);
+  const list = [
+    opt(`/cram/${id}/rapid`, "o-cram" + (n !== null && n <= 7 ? " hot" : ""), "⚡", n !== null && n >= 0 && n <= 7 ? `Exam ${n ? `in ${plural(n, "day")}` : "today"}? Cram` : "Cram", "Rapid fire on your weak words, plus the rest"),
+    opt(`/cards/${id}`, "o-cards", "🃏", "Flashcards", store.get(fcKey(id), null) ? "Pick up where you left off" : "Flip, then got it or still learning"),
+    opt(`/games/${id}`, "o-speed", "🎮", "Games", "Fun games to help you remember your words"),
+    opt(`/exam/${id}`, "o-exam", "📝", "Practice exam", "Like the real test, with a score"),
+    opt(`/open/${id}`, "o-open", "✍️", "Open-ended", "Answer exam questions in your own words"),
+    opt(`/more/${id}`, "o-more", "➕", "More practice", "More questions or words, the way you want"),
+    c.important ? opt(`/important/${id}`, "o-imp", "⭐", "Important", "What your teacher said matters", c.important) : "",
+    c.hard ? opt(`/hard/${id}`, "o-miss", "🔥", "Hard words", "Hardest first, with levels", c.hard) : "",
+    opt(`/add/${id}/cram`, "o-add", "📥", "Add last-minute notes", "Forgot some notes? Add them and cram"),
+  ].filter(Boolean);
+  list.push(opt(`/guide/${id}`, "o-guide" + (list.length % 2 === 0 ? " wide" : ""), "🖨️", "Study guide", "Print it, or save a PDF or Word file"));
+  list.push(opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""));
+  list.push(opt(`/lessons/${id}`, "o-lessons", "📖", "Lessons", "Pick words and do a quick lesson, anytime"));
+  return `<div class="needgrid">${list.join("")}    </div>`;
 }
 // ---------- 📖 Lessons anytime: make a quick lesson from words you pick, your saved ones, or redo a class lesson ----------
 // Same as a daily lesson (see the card, quick check, recap). Your own lessons don't change your daily plan.
