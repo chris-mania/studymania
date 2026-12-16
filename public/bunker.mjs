@@ -15,8 +15,17 @@ const TYPES = {
   walker: { hp: 1, travel: 15, anim: 1, size: 1, tint: null },
   runner: { hp: 1, travel: 9, anim: 1.7, size: 0.92, tint: "rgba(120,255,140,.28)" },
   brute: { hp: 3, travel: 18, anim: 0.75, size: 1.38, tint: "rgba(255,60,40,.30)" },
+  // every 5th wave: the Mother Parasite (huge, slow, 10 hits, its leap does 2 damage)
+  mother: { hp: 10, travel: 26, anim: 0.55, size: 1.95, tint: "rgba(150,0,70,.40)", dmg: 2 },
 };
-const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, ATTACK_MS = 1500;
+// The three sprite sheets (run / die / jump), all rendered from the same camera. "box" is each sheet's crop in
+// world units, so they line up and draw at the same size as the run.
+const SHEETS = {
+  run: { url: "/img/bunker-alien.webp", frames: 14, fw: 123, fh: 180, box: { l: -58.43, r: 61.71, t: 71.98, b: -103.51 } },
+  die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
+  jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
+};
+const MAXHP = 5, START_AMMO = 7, RELOAD = 6, MAX_AMMO = 30, JAM_MS = 1500, CROUCH = 0.9, LEAP = 0.75;
 
 export function bunker(root, o) {
   root.innerHTML = `<div class="bd">
@@ -52,13 +61,23 @@ export function bunker(root, o) {
   const sfx = { shot: () => { noise(0.18, 0.22, 500); tone(120, 0.12, "square", 0.06, -80); }, empty: () => tone(900, 0.04, "square", 0.05), hit: () => tone(220, 0.09, "sawtooth", 0.05, -120),
     kill: () => { tone(160, 0.2, "sawtooth", 0.06, -110); noise(0.12, 0.08, 1500); }, reload: () => { tone(520, 0.06, "square", 0.05); setTimeout(() => tone(780, 0.08, "square", 0.05), 70); },
     jam: () => tone(110, 0.35, "sawtooth", 0.07, -40), hurt: () => { noise(0.25, 0.25, 200); tone(80, 0.3, "sine", 0.12, -40); }, boom: () => { noise(0.9, 0.35, 60); tone(60, 0.8, "sine", 0.2, -40); },
-    perk: () => [660, 880, 1100].forEach((f, i) => setTimeout(() => tone(f, 0.1, "triangle", 0.06), i * 70)) };
+    growl: () => { tone(90, 0.5, "sawtooth", 0.05, 40); noise(0.3, 0.05, 300); }, perk: () => [660, 880, 1100].forEach((f, i) => setTimeout(() => tone(f, 0.1, "triangle", 0.06), i * 70)) };
 
   // ---------- images ----------
-  const sheet = new Image(); sheet.src = o.sprite;
+  const IMG = {}; for (const k in SHEETS) { IMG[k] = new Image(); IMG[k].src = SHEETS[k].url; }
+  const sheet = IMG.run;
   const pet = new Image(); pet.src = o.petSrc;
   const tinted = {};
-  const tintSheet = (col) => { const c = document.createElement("canvas"); c.width = sheet.width; c.height = sheet.height; const x = c.getContext("2d"); x.drawImage(sheet, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; };
+  const tintSheet = (img, col) => { const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; };
+  const imgFor = (key, type) => { const col = TYPES[type].tint, img = IMG[key]; if (!col || !img.naturalWidth) return img; return (tinted[key + type] ||= tintSheet(img, col)); };
+  const RB = SHEETS.run.box, RH = RB.t - RB.b, RCX = (RB.l + RB.r) / 2;
+  // draw frame f of a sheet so its feet sit at q.y and it's the same size as the run; returns where it landed
+  const drawSheet = (key, type, f, q, scale = 1, lift = 0) => {
+    const m = SHEETS[key], bx = m.box, u = (q.h / RH) * scale, w = (bx.r - bx.l) * u, h = (bx.t - bx.b) * u;
+    const left = q.x + (bx.l - RCX) * u, top = q.y - lift - (bx.t - RB.b) * u;
+    ctx.drawImage(imgFor(key, type), Math.max(0, Math.min(m.frames - 1, f)) * m.fw, 0, m.fw, m.fh, left, top, w, h);
+    return { left, top, w, h, f };
+  };
 
   // ---------- state ----------
   const S = { t: 0, wave: 1, kills: 0, waveKills: 0, hp: MAXHP, ammo: START_AMMO, aliens: [], fx: [], tracers: [], spread: 0, slowUntil: 0, streak: 0,
@@ -73,7 +92,7 @@ export function bunker(root, o) {
     const h = (H * 0.035 + H * 0.62 * p) * TYPES[a.type].size;
     let x = W / 2 + a.lane * (W * 0.05 + W * 0.40 * p) + Math.sin(S.t * 2 + a.seed) * 4 * p;
     if (a.z > 0.8 && wreck.sx) { const k = (a.z - 0.8) / 0.2; x = x * (1 - k) + wreck.sx * k; } // they pour out of the wreck
-    return { x, y, h, w: h * (o.fw / o.fh), p };
+    return { x, y, h, w: h * (SHEETS.run.fw / SHEETS.run.fh), p };
   };
 
   // ---------- spawning & waves ----------
@@ -90,33 +109,47 @@ export function bunker(root, o) {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
     for (const a of S.aliens) if (!a.dead) { a.dead = 0.001; burst(project(a), 18, "#7dff6a"); }
     S.wave++; S.waveKills = 0; S.nextSpawn = 2.6; sfx.perk(); hud();
+    if (S.wave % 5 === 0) setTimeout(() => { if (stopped || S.over) return; S.banner = { text: "⚠ MOTHER PARASITE", sub: "10 hits. Aim for the head!", t: 2.2 }; sfx.boom(); S.shake = 0.4;
+      S.aliens.push({ type: "mother", z: 1, lane: 0, hp: TYPES.mother.hp, frame: 0, seed: 3, atk: 0, hitFlash: 0, dead: 0 }); }, 2300);
   };
 
   // ---------- effects ----------
   const burst = (pt, n, col) => { for (let i = 0; i < n; i++) S.fx.push({ x: pt.x, y: pt.y - pt.h * 0.6, vx: (Math.random() - 0.5) * 260 * (0.4 + pt.p), vy: (Math.random() - 0.9) * 240 * (0.4 + pt.p), life: 0.6 + Math.random() * 0.4, t: 0, col, r: 2 + Math.random() * 4 * (0.4 + pt.p) }); };
   const muzzle = () => { const c = cannon(); return { x: c.x + Math.cos(c.a) * c.len, y: c.y + Math.sin(c.a) * c.len }; };
-  const cannon = () => { const x = W * 0.6, y = H + H * 0.06, tx = S.aim.x * W, ty = S.aim.y * H; const a = Math.atan2(ty - y, tx - x); return { x, y, a: Math.max(-Math.PI + 0.25, Math.min(-0.25, a)), len: H * 0.34 * (1 - S.recoil * 0.12) }; };
+  const cannon = () => { const x = W * 0.6, y = H + H * 0.06, tx = S.aim.x * W, ty = Math.min(S.aim.y * H, wallTop() - 8); const a = Math.atan2(ty - y, tx - x); return { x, y, a: Math.max(-Math.PI + 0.1, Math.min(-0.1, a)), len: H * 0.34 * (1 - S.recoil * 0.12) }; };
 
   // ---------- shooting ----------
+  // hit boxes come from where each alien was actually drawn (running, crouching or mid-leap)
   const hitTest = (px, py) => {
     let best = null;
-    for (const a of S.aliens) { if (a.dead) continue; const q = project(a), pad = 14 + q.w * 0.08;
-      if (px > q.x - q.w * 0.36 - pad && px < q.x + q.w * 0.36 + pad && py > q.y - q.h - pad && py < q.y + pad) if (!best || a.z < best.z) best = a; }
+    for (const a of S.aliens) { if (a.dead || !a.box) continue; const b = a.box, pad = 10 + b.w * 0.05;
+      if (px > b.x0 - pad && px < b.x1 + pad && py > b.y0 - pad && py < b.y1 + pad) if (!best || (a.leap || 0) > (best.leap || 0) || a.z < best.z) best = a; }
     return best;
   };
   const rayHit = (ang) => { const m = muzzle(); let best = null, bd = 1e9;
     for (let s = 0; s < 1400; s += 12) { const x = m.x + Math.cos(ang) * s, y = m.y + Math.sin(ang) * s; if (y < horizon() - 20 || x < 0 || x > W) break; const a = hitTest(x, y); if (a && s < bd) { best = a; bd = s; break; } }
     return { a: best, end: best ? null : { x: m.x + Math.cos(ang) * 1400, y: m.y + Math.sin(ang) * 1400 } }; };
-  const damage = (a) => {
-    a.hp--; a.hitFlash = 0.15; const q = project(a); burst(q, 7, "#9cff7a");
-    if (a.hp <= 0) { a.dead = 0.001; S.kills++; S.waveKills++; burst(q, 22, "#5df04a"); sfx.kill(); o.buzz?.([15]); hud(); if (S.waveKills >= WAVE_KILLS(S.wave)) waveClear(); }
-    else sfx.hit();
+  const pop = (text, x, y, col = "#ffd84a", size = 0.055) => S.fx.push({ text, x, y, t: 0, life: 0.9, col, size, multi: /KILL/.test(text) });
+  const damage = (a, py) => {
+    const b = a.box, head = b && py != null && py < b.y0 + (b.y1 - b.y0) * 0.2 && a.type !== "mother";
+    a.hp -= head ? 99 : 1; a.hitFlash = 0.15; const q = project(a); burst(q, 7, "#9cff7a");
+    if (a.hp <= 0) {
+      a.dead = 0.001; S.kills++; S.waveKills++; burst(q, 22, "#5df04a"); sfx.kill(); o.buzz?.([15]);
+      if (head) { pop("HEADSHOT +1", b.x0 + (b.x1 - b.x0) / 2, b.y0, "#ff6b5b"); S.ammo = Math.min(MAX_AMMO, S.ammo + 1); }
+      if (a.leap) pop("MID-AIR!", W / 2, H * 0.42, "#7dd3ff");
+      if (a.type === "mother") { S.banner = { text: "MOTHER DOWN", sub: "+5 ammo", t: 1.8, small: true }; S.ammo = Math.min(MAX_AMMO, S.ammo + 5); S.shake = 0.5; sfx.boom(); }
+      S.multi = S.t - (S.lastKill || -9) < 0.7 ? (S.multi || 1) + 1 : 1; S.lastKill = S.t;
+      if (S.multi >= 2) S.fx = S.fx.filter((x) => !x.multi);
+      if (S.multi >= 2) pop(S.multi === 2 ? "DOUBLE KILL" : S.multi === 3 ? "TRIPLE KILL" : "MULTI KILL!", W / 2, H * 0.3, "#ffd84a", 0.07);
+      hud(); if (S.waveKills >= WAVE_KILLS(S.wave)) waveClear();
+    } else sfx.hit();
   };
   const fire = (px, py) => {
     if (S.phase !== "play" || S.over || S.paused) return;
     S.aim = { x: px / W, y: py / H };
     if (S.ammo <= 0) { sfx.empty(); const am = $("#bd-ammo"); am.classList.remove("shake"); void am.offsetWidth; am.classList.add("shake"); const t = $("#bd-term"); t.classList.remove("nudge"); void t.offsetWidth; t.classList.add("nudge"); return; }
     S.ammo--; S.recoil = 1; sfx.shot(); o.buzz?.([8]);
+    py = Math.min(py, wallTop() - 8); S.aim = { x: px / W, y: py / H }; S.aimLock = S.t + 0.18; // the barrel stays on the shot
     const c = cannon(), m = muzzle(), base = Math.atan2(py - m.y, px - m.x);
     const angs = S.spread > 0 ? [base - 0.11, base, base + 0.11] : [base];
     if (S.spread > 0) S.spread--;
@@ -125,15 +158,17 @@ export function bunker(root, o) {
       // the middle bullet goes exactly where you tapped
       let a = ang === base ? hitTest(px, py) : null, end = { x: px, y: py };
       if (!a) { const r = rayHit(ang); a = r.a; if (!a && ang !== base) end = r.end; }
-      if (a) { const q = project(a); end = { x: q.x, y: q.y - q.h * 0.55 }; damage(a); }
+      if (a) { const b = a.box, hy = ang === base ? py : b.y0 + (b.y1 - b.y0) * 0.45; end = { x: ang === base ? px : (b.x0 + b.x1) / 2, y: hy }; damage(a, hy); }
       else if (ang === base) S.fx.push({ x: px, y: py, vx: 0, vy: 0, life: 0.25, t: 0, col: "#ffd27a", r: 3, dust: true });
-      S.tracers.push({ x1: m.x, y1: m.y, x2: end.x, y2: end.y, t: 0 });
+      // keep the beam on screen (a miss off to the side just runs to the edge)
+      const k = Math.min(1, ...[end.x < 0 ? (0 - m.x) / (end.x - m.x) : 1, end.x > W ? (W - m.x) / (end.x - m.x) : 1, end.y < 0 ? (0 - m.y) / (end.y - m.y) : 1]);
+      S.tracers.push({ x1: m.x, y1: m.y, x2: m.x + (end.x - m.x) * k, y2: m.y + (end.y - m.y) * k, t: 0 });
     }
     hud(); void c;
   };
   const onTap = (e) => { const r = cv.getBoundingClientRect(); fire(e.clientX - r.left, e.clientY - r.top); };
   cv.addEventListener("pointerdown", (e) => { e.preventDefault(); onTap(e); });
-  cv.addEventListener("pointermove", (e) => { if (S.phase !== "play") return; const r = cv.getBoundingClientRect(); S.aim = { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / H }; });
+  cv.addEventListener("pointermove", (e) => { if (S.phase !== "play" || S.t < (S.aimLock || 0)) return; const r = cv.getBoundingClientRect(); S.aim = { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / H }; });
 
   // ---------- HUD ----------
   function hud() {
@@ -204,17 +239,22 @@ export function bunker(root, o) {
     wreck.sx = x0;
   };
   const drawAlien = (a) => {
-    const q = project(a), T = TYPES[a.type], f = Math.floor(a.frame) % o.frames;
-    const img = T.tint ? (tinted[a.type] ||= tintSheet(T.tint)) : sheet;
-    let lunge = 0; if (a.z <= 0 && !a.dead) lunge = Math.max(0, Math.sin(Math.min(1, a.atk / 0.35) * Math.PI)) * 0.08;
-    const h = q.h * (1 + lunge), w = q.w * (1 + lunge);
+    const q = project(a), T = TYPES[a.type];
+    let key = "run", f = Math.floor(a.frame) % SHEETS.run.frames, scale = 1, lift = 0;
+    if (a.dead) { key = "die"; f = Math.min(15, 2 + Math.floor(a.dead * 13)); }
+    else if (a.crouch != null) { key = "jump"; f = Math.min(5, Math.floor(a.crouch / CROUCH * 6)); }
+    else if (a.leap != null) { const k = a.leap / LEAP; key = "jump"; f = 6 + Math.min(4, Math.floor(k * 5)); scale = 1 + k * k * 1.6; lift = Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5) * H * 0.42; }
+    const w0 = q.h * 0.55 * scale;
     ctx.save();
-    if (a.dead) { ctx.globalAlpha = Math.max(0, 1 - a.dead * 2.2); ctx.translate(q.x, q.y); ctx.rotate(a.dead * 1.6 * (a.seed > 4.5 ? 1 : -1)); ctx.translate(-q.x, -q.y); }
-    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, w * 0.3, w * 0.06, 0, 0, 7); ctx.fill();
-    ctx.drawImage(img, f * o.fw, 0, o.fw, o.fh, q.x - w / 2, q.y - h, w, h);
-    if (a.hitFlash > 0) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a.hitFlash * 4; ctx.drawImage(img, f * o.fw, 0, o.fw, o.fh, q.x - w / 2, q.y - h, w, h); }
+    if (a.dead) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, a.dead - 1.05) * 3);
+    if (!a.leap) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.55, w0 * 0.1, 0, 0, 7); ctx.fill(); }
+    const r = drawSheet(key, a.type, f, q, scale, lift);
+    if (a.hitFlash > 0) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a.hitFlash * 4; drawSheet(key, a.type, f, q, scale, lift); }
     ctx.restore();
-    if (a.type === "brute" && !a.dead) { const bw = Math.max(26, w * 0.42), by = q.y - h - 8; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - bw / 2 - 1, by - 1, bw + 2, 7); ctx.fillStyle = "#ff5a4a"; ctx.fillRect(q.x - bw / 2, by, bw * (a.hp / 3), 5); }
+    // hit box: the body (not the empty corners of the frame)
+    const bw = q.h * 0.62 * scale, top = q.y - lift - q.h * scale * (a.crouch != null ? 0.85 : 1);
+    a.box = { x0: q.x - bw / 2, x1: q.x + bw / 2, y0: top, y1: q.y - lift, w: bw }; void r;
+    if ((a.type === "brute" || a.type === "mother") && !a.dead) { const hb = Math.max(26, bw * 0.7), by = top - 10; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, 7); ctx.fillStyle = a.type === "mother" ? "#ff3fa0" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / T.hp), 5); }
   };
   const drawBunker = (rise) => {
     const yOff = (1 - rise) * H * 0.5;
@@ -251,12 +291,18 @@ export function bunker(root, o) {
     ctx.restore();
   };
   const drawFx = (dt) => {
-    for (const t of S.tracers) { t.t += dt; ctx.strokeStyle = `rgba(255,230,140,${Math.max(0, 1 - t.t / 0.12)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); }
-    S.tracers = S.tracers.filter((t) => t.t < 0.12);
+    ctx.save(); ctx.lineCap = "round"; ctx.globalCompositeOperation = "lighter";
+    for (const t of S.tracers) {
+      t.t += dt; const k = Math.max(0, 1 - t.t / 0.14);
+      for (const [w, col] of [[9, `rgba(255,170,60,${0.25 * k})`], [4, `rgba(255,220,130,${0.7 * k})`], [1.6, `rgba(255,255,240,${k})`]]) { ctx.strokeStyle = col; ctx.lineWidth = w * (0.6 + k * 0.4); ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); }
+      ctx.fillStyle = `rgba(255,240,190,${k})`; ctx.beginPath(); ctx.arc(t.x2, t.y2, 5 * k + 1, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    S.tracers = S.tracers.filter((t) => t.t < 0.14);
     for (const p of S.fx) {
       p.t += dt; const k = 1 - p.t / p.life; if (k <= 0) continue;
       if (p.flash) { const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46); g.addColorStop(0, `rgba(255,250,200,${k})`); g.addColorStop(1, "rgba(255,160,40,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, 46, 0, 7); ctx.fill(); continue; }
-      if (p.text) { ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = p.col; ctx.font = `900 ${Math.round(H * 0.06)}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.restore(); continue; }
+      if (p.text) { ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = p.col; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 4; ctx.font = `900 ${Math.round(H * (p.size || 0.06))}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.strokeText(p.text, p.x, p.y - p.t * 40); ctx.textAlign = "center"; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.restore(); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; ctx.fillStyle = p.col; ctx.globalAlpha = k; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
     S.fx = S.fx.filter((p) => p.t < p.life);
@@ -332,19 +378,25 @@ export function bunker(root, o) {
         if (a.dead) { a.dead += dt; continue; }
         a.hitFlash = Math.max(0, a.hitFlash - dt);
         if (a.z > 0) { a.z = Math.max(0, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
-        else if (!S.over) { // at the wall: claw at the bunker
-          a.frame += dt * 6; a.atk += dt * slow;
-          if (a.atk >= ATTACK_MS / 1000) { a.atk = 0; S.hp--; S.hurt = 1; S.shake = 0.35; sfx.hurt(); o.buzz?.([60]); hud();
-            if (S.hp <= 0) { S.over = true; S.banner = { text: "BUNKER OVERRUN", sub: `Wave ${S.wave} · ${S.kills} kills`, t: 2.2 }; end(); } }
+        else if (!S.over) { // at the wall: it crouches, then leaps over the sandbags at your Maniac (your last chance to shoot it)
+          if (a.crouch == null && a.leap == null) { a.crouch = 0; sfx.growl(); }
+          if (a.crouch != null) { a.crouch += dt * slow; if (a.crouch >= CROUCH) { a.crouch = null; a.leap = 0; } }
+          else { a.leap += dt * slow; if (a.leap >= LEAP) {
+            const dmg = TYPES[a.type].dmg || 1; S.hp = Math.max(0, S.hp - dmg); S.hurt = 1; S.shake = 0.5; S.claw = 1; sfx.hurt(); o.buzz?.([80, 30, 60]);
+            a.dead = 99; a.gone = true; hud(); // it got over the wall
+            if (S.hp <= 0) { S.over = true; S.banner = { text: "BUNKER OVERRUN", sub: `Wave ${S.wave} · ${S.kills} kills`, t: 2.2 }; end(); } } }
         }
       }
-      S.aliens = S.aliens.filter((a) => !a.dead || a.dead < 0.5);
-      [...S.aliens].sort((a, b) => b.z - a.z).forEach(drawAlien);
+      S.aliens = S.aliens.filter((a) => !a.dead || a.dead < 1.45);
+      [...S.aliens].filter((a) => a.leap == null).sort((a, b) => b.z - a.z).forEach(drawAlien);
       drawBunker(1);
+      S.aliens.filter((a) => a.leap != null && !a.dead).forEach(drawAlien); // leaping over the sandbags, in front of everything
       if (S.t < S.slowUntil) { ctx.fillStyle = "rgba(90,160,255,.12)"; ctx.fillRect(0, 0, W, H); }
     }
     drawFx(dt);
     S.recoil = Math.max(0, S.recoil - dt * 6);
+    if (S.claw > 0) { S.claw -= dt * 1.4; ctx.save(); ctx.strokeStyle = `rgba(200,20,30,${Math.max(0, S.claw) * 0.85})`; ctx.lineWidth = Math.max(6, W * 0.022); ctx.lineCap = "round";
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(W * (0.3 + i * 0.13), H * 0.15); ctx.lineTo(W * (0.42 + i * 0.13), H * 0.75); ctx.stroke(); } ctx.restore(); }
     if (S.hurt > 0) { S.hurt -= dt * 1.6; const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.9); g.addColorStop(0, "rgba(255,0,0,0)"); g.addColorStop(1, `rgba(255,0,0,${0.5 * Math.max(0, S.hurt)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     if (S.flash > 0) { S.flash -= dt * 2; ctx.fillStyle = `rgba(255,240,200,${Math.max(0, S.flash)})`; ctx.fillRect(0, 0, W, H); }
     bannerDraw(dt);
