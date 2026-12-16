@@ -2674,7 +2674,7 @@ function studyGrid(c, n) {
   list.push(opt(`/guide/${id}`, "o-guide" + (list.length % 2 === 0 ? " wide" : ""), "🖨️", "Study guide", "Print it, or save a PDF or Word file"));
   list.push(opt(r ? `/s/${id}/review/all` : `/cram/${id}/rapid`, "o-rev", "🔁", "Review", r ? `${plural(r, "word")} due, weakest first` : "Nothing due now. Opens rapid fire", r || ""));
   list.push(opt(`/lessons/${id}`, "o-lessons", "📖", "Lessons", "Pick words and do a quick lesson, anytime"));
-  return `<div class="needgrid">${list.join("")}    </div>`;
+  return `<div class="needgrid nofill">${list.join("")}    </div>`;
 }
 // ---------- 📖 Lessons anytime: make a quick lesson from words you pick, your saved ones, or redo a class lesson ----------
 // Same as a daily lesson (see the card, quick check, recap). Your own lessons don't change your daily plan.
