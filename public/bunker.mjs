@@ -30,6 +30,7 @@ const SHEETS = {
   run: { url: "/img/bunker-alien.webp", frames: 14, fw: 123, fh: 180, box: { l: -58.43, r: 61.71, t: 71.98, b: -103.51 } },
   die: { url: "/img/bunker-die.webp", frames: 16, fw: 140, fh: 150, box: { l: -98.87, r: 93.7, t: 96.42, b: -109.58 } },
   jump: { url: "/img/bunker-jump.webp", frames: 16, fw: 149, fh: 190, box: { l: -90.6, r: 79.09, t: 116.38, b: -100.01 } },
+  crawl: { url: "/img/bunker-crawl.webp", frames: 16, fw: 148, fh: 110, own: true, box: { l: -59.96, r: 73.42, t: -24.25, b: -123.11 } },
   walk: { url: "/img/bunker-titan.webp", frames: 16, fw: 181, fh: 220, box: { l: -74.72, r: 81.75, t: 86.62, b: -103.18 } },
 };
 const SUPPLY_AMMO = 15, SUPPLY_TIME = 30, SUPPLY_FALL = 7;
@@ -92,7 +93,7 @@ export function bunker(root, o) {
   // draw frame f of a sheet so its feet sit at q.y and it's the same size as the run; returns where it landed
   const drawSheet = (key, type, f, q, scale = 1, lift = 0) => {
     const m = SHEETS[key], bx = m.box, u = (q.h / RH) * scale, w = (bx.r - bx.l) * u, h = (bx.t - bx.b) * u;
-    const left = q.x + (bx.l - RCX) * u, top = q.y - lift - (bx.t - RB.b) * u;
+    const left = q.x + (bx.l - RCX) * u, top = q.y - lift - (bx.t - (m.own ? bx.b : RB.b)) * u;
     ctx.drawImage(imgFor(key, type), Math.max(0, Math.min(m.frames - 1, f)) * m.fw, 0, m.fw, m.fh, left, top, w, h);
     return { left, top, w, h, f };
   };
@@ -109,7 +110,7 @@ export function bunker(root, o) {
     const p = P(a.z), y = horizon() + (wallTop() + H * 0.05 - horizon()) * p;
     const h = (H * 0.035 + H * 0.62 * p) * TYPES[a.type].size;
     let x = W / 2 + a.lane * (W * 0.05 + W * 0.40 * p) + Math.sin(S.t * 2 + a.seed) * 4 * p;
-    if (a.z > 0.8 && a.ox != null) { const k = (a.z - 0.8) / 0.2; x = x * (1 - k) + W * a.ox * k; } // they come from a random spot along the back
+    if (a.z > 0.35 && a.ox != null) { let k = (a.z - 0.35) / 0.65; k = k * k * (3 - 2 * k); x = x * (1 - k) + W * a.ox * k; } // from a random spot along the back, angling in gradually
     return { x, y, h, w: h * (SHEETS.run.fw / SHEETS.run.fh), p };
   };
 
@@ -124,7 +125,8 @@ export function bunker(root, o) {
     const used = S.aliens.filter((a) => a.z > 0.7 && !a.dead).map((a) => a.ox);
     let ox = 0.5; for (let i = 0; i < 8; i++) { ox = 0.06 + Math.random() * 0.88; if (used.every((u) => Math.abs(u - ox) > 0.14)) break; }
     const lane = Math.max(-0.85, Math.min(0.85, (ox - 0.5) * 1.6 + (Math.random() - 0.5) * 0.5));
-    S.aliens.push({ type, z: 1, lane, ox, em: 0, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
+    const crawl = w >= 5 && Math.random() < Math.min(0.5, 0.15 + (w - 5) * 0.06); // from wave 5 some stay down and crawl the whole way (about half by wave 11)
+    S.aliens.push({ type, z: 1, lane, ox, em: 0, crawl, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
   };
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
@@ -317,7 +319,10 @@ export function bunker(root, o) {
     const q = project(a), T = TYPES[a.type];
     let key = T.sheet || "run", f = Math.floor(a.frame) % SHEETS[key].frames, scale = 1, lift = 0;
     if (a.dead && T.sheet) { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - a.dead * 0.8); ctx.translate(q.x, q.y); ctx.rotate(-Math.min(1.3, a.dead * 1.4)); ctx.translate(-q.x, -q.y); drawSheet(key, a.type, f, q); ctx.restore(); return; }
-    if (a.dead) { key = "die"; f = Math.min(15, 2 + Math.floor(a.dead * 13)); }
+    const emerging = !a.dead && (a.em ?? 1) < 1, low = !a.dead && a.crouch == null && a.leap == null && (a.crawl || emerging);
+    if (a.dead && a.crawl) { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - a.dead * 1.1); drawSheet("crawl", a.type, Math.floor(a.frame) % 16, { ...q, h: q.h * Math.max(0.5, 1 - a.dead * 0.5) }); ctx.restore(); return; } // a crawler just flattens out and fades
+    if (low) { key = "crawl"; f = Math.floor(a.frame) % SHEETS.crawl.frames; if (emerging) lift = -(1 - a.em) * q.h * 0.55; } // crawling (or still crawling up out of the ground)
+    else if (a.dead) { key = "die"; f = Math.min(15, 2 + Math.floor(a.dead * 13)); }
     else if (a.crouch != null) { key = "jump"; f = Math.min(5, Math.floor(a.crouch / CROUCH * 6)); }
     else if (a.leap != null) { const k = a.leap / LEAP; key = "jump"; f = 6 + Math.min(4, Math.floor(k * 5)); scale = 1 + k * k * 1.6; lift = Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5) * H * 0.42; }
     const w0 = q.h * 0.55 * scale;
@@ -325,11 +330,12 @@ export function bunker(root, o) {
     if (a.dead) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, a.dead - 1.05) * 3);
     else if ((a.em ?? 1) < 1) { ctx.globalAlpha = 0.15 + a.em * 0.6; ctx.fillStyle = `rgba(140,255,110,${0.35 * (1 - a.em)})`; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.7, w0 * 0.18, 0, 0, 7); ctx.fill(); }
     if (!a.leap) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.55, w0 * 0.1, 0, 0, 7); ctx.fill(); }
+    if (emerging) { ctx.beginPath(); ctx.rect(0, 0, W, q.y + 1); ctx.clip(); } // rising up out of the dirt
     const r = drawSheet(key, a.type, f, q, scale, lift);
     if (a.hitFlash > 0) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a.hitFlash * 4; drawSheet(key, a.type, f, q, scale, lift); }
     ctx.restore();
     // hit box: the body (not the empty corners of the frame)
-    const bw = q.h * 0.62 * scale, top = q.y - lift - q.h * scale * (a.crouch != null ? 0.85 : 1);
+    const bw = q.h * (low ? 0.8 : 0.62) * scale, top = q.y - lift - q.h * scale * (low ? 0.58 : a.crouch != null ? 0.85 : 1); // crawlers are low and wide
     a.box = { x0: q.x - bw / 2, x1: q.x + bw / 2, y0: top, y1: q.y - lift, w: bw }; void r;
     if ((a.max || T.hp) > 1 && !a.dead) { const hb = Math.max(26, bw * (T.boss ? 0.9 : 0.7)), by = top - 10, th = T.boss ? 8 : 5; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(q.x - hb / 2 - 1, by - 1, hb + 2, th + 2); ctx.fillStyle = T.boss ? "#ffb347" : a.type === "mother" ? "#ff3fa0" : a.type === "splitter" ? "#b388ff" : "#ff5a4a"; ctx.fillRect(q.x - hb / 2, by, hb * (a.hp / (a.max || T.hp)), th);
       if (T.boss) { ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(10, Math.round(H * 0.03))}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText("TITAN", q.x, by - 4); } }
@@ -475,7 +481,8 @@ export function bunker(root, o) {
         a.hitFlash = Math.max(0, a.hitFlash - dt);
         if (a.em != null && a.em < 1) { if (a.em === 0) { burst(project(a), 10, "#8fe36a"); a.em = 0.001; } a.em = Math.min(1, a.em + dt / 0.9); } // still coming out of the ground: can't be shot yet
         const stopZ = T.boss ? 0.2 : 0; // the Titan stops a little way out so you can still see all of it
-        if (a.z > stopZ) { a.z = Math.max(stopZ, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
+        if ((a.em ?? 1) < 1) a.frame += dt * 22 * slow; // crawling up out of the ground
+        else if (a.z > stopZ) { a.z = Math.max(stopZ, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
         else if (!S.over && T.boss) { a.frame += dt * 10 * slow; a.atk += dt * slow;
           if (a.atk >= 2.2) { a.atk = 0; S.hp = Math.max(0, S.hp - 1); S.hurt = 1; S.shake = 0.7; sfx.boom(); o.buzz?.([90, 40, 90]); hud(); pop("POUND!", W / 2, H * 0.5, "#ff8a5a", 0.06);
             if (S.hp <= 0) { S.over = true; S.banner = { text: "BUNKER OVERRUN", sub: `Wave ${S.wave} · ${S.kills} kills`, t: 2.2 }; end(); } } }
