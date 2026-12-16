@@ -4202,7 +4202,9 @@ function gameWords(d) {
 const parentId = (k) => k.parent || k.id;
 // Sort It sets come from "A vs B" cards: each term is a bucket, its examples/situations/meanings are the cards to sort.
 const sortSets = (d) => d.cards.filter(isPair).map((k) => ({ k, name: k.term, b: k.parts.filter((p) => p.term).map((p) => ({ term: p.term, items: [p.scenario, p.example, p.simple].filter(Boolean).map((t) => maskNames(t, k)) })) })).filter((s) => s.b.length >= 2);
+let bdPick = null; // Bunker Defense: which question batches were picked (kept for "Play again", reset on the Games screen)
 route(/^\/games\/([\w-]+)$/, async (id) => {
+  bdPick = null;
   let d;
   let raw;
   try { raw = await loadCourse(id); d = learnedOnly(raw); } catch (e) { toast(e.message); return go("/"); }
@@ -4392,7 +4394,28 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     // Long questions (big examples) come up less often, and aliens slow down while one is on screen.
     const words = gw, pick = () => { if (!G.bag?.length) G.bag = gamePick(d, Math.min(40, words.length), words); return G.bag.shift(); };
     const plainLen = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
-    const examQs = (d.questions || []).filter((q) => Array.isArray(q.choices) && q.choices.length >= 3);
+    const allExam = (d.questions || []).filter((q) => Array.isArray(q.choices) && q.choices.length >= 3);
+    // If you've added question batches, pick which ones first (all checked by default = a random mix of everything).
+    const ORIG = "Original", bnames = batchNames(allExam);
+    if (bnames.length && bdPick?.id !== id) {
+      const all = [ORIG, ...bnames], saved = store.get("sm-bd-batches-" + id, null);
+      const sel = new Set((saved || all).filter((b) => all.includes(b))); if (!sel.size) all.forEach((b) => sel.add(b));
+      const cnt = (b) => (b === ORIG ? allExam.filter((q) => !q.batch).length : allExam.filter((q) => q.batch === b).length);
+      const draw = () => {
+        app.innerHTML = `<div class="sess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}">‹ Games</a><span class="bd-title">🛡️ Bunker Defense</span></div>
+          <div class="card stack xcard" style="margin-top:12px"><div class="xsec"><b>Which questions?</b><span class="muted small">All checked = a random mix of everything. Uncheck any you want to skip.</span>
+            <div class="xlist">${all.map((b) => `<div class="xbrow ${sel.has(b) ? "on" : ""}"><button type="button" class="xbpick" data-b="${esc(b)}"><span class="xbox">${sel.has(b) ? "✓" : ""}</span><span class="grow">${b === ORIG ? "📘 Original <span class=\"muted small\" style=\"font-weight:600\">· your words + first questions</span>" : esc(b)}</span><small>${b === ORIG ? plural(words.length, "word") : plural(cnt(b), "question")}</small></button></div>`).join("")}</div></div>
+            <button class="btn primary block" id="bd-start" ${sel.size ? "" : "disabled"}>${sel.size ? (sel.size === all.length ? "▶ Play · mix of everything" : `▶ Play · ${plural(sel.size, "pick")}`) : "Check at least one"}</button></div></div>`;
+        app.querySelectorAll(".xbpick").forEach((b) => (b.onclick = () => { const k = b.dataset.b; sel.has(k) ? sel.delete(k) : sel.add(k); draw(); }));
+        $("bd-start").onclick = () => { store.set("sm-bd-batches-" + id, [...sel]); bdPick = { id, sel: [...sel] }; render(); };
+      };
+      return draw();
+    }
+    const useSel = bnames.length ? new Set(bdPick.sel) : null;
+    const examQs = useSel ? allExam.filter((q) => !q.batch && useSel.has(ORIG)) : allExam;
+    // the sources to mix evenly: "Original" (your words + first questions) and each picked batch
+    const srcs = useSel ? [...useSel].filter((b) => b === ORIG || bnames.includes(b)) : [ORIG];
+    const fromBatch = (b) => { const xs = allExam.filter((q) => q.batch === b); return xs.length ? aiQ(xs[Math.floor(Math.random() * xs.length)]) : null; };
     let sinceLong = 9;
     const wordQ = (k) => {
       if (k.parent) { const others = shuffle(words.filter((x) => x.term !== k.term)).slice(0, 3).map((x) => x.term); return { k, html: `Which term fits?<span class="sub">${esc(k.simple)}</span>`, opts: shuffle([k.term, ...others]), ans: k.term }; }
@@ -4401,7 +4424,8 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     };
     const nextQ = () => {
       for (let tries = 0; tries < 6; tries++) {
-        let q = examQs.length && Math.random() < 0.3 ? (() => { const x = examQs[Math.floor(Math.random() * examQs.length)]; return aiQ(x); })() : wordQ(pick());
+        const src = srcs[Math.floor(Math.random() * srcs.length)] || ORIG;
+        let q = src !== ORIG ? fromBatch(src) : examQs.length && Math.random() < 0.3 ? (() => { const x = examQs[Math.floor(Math.random() * examQs.length)]; return aiQ(x); })() : wordQ(pick());
         if (!q || !q.opts || q.opts.length < 2) continue;
         q.opts = q.opts.slice(0, 4); if (!q.opts.includes(q.ans)) continue;
         q.long = plainLen(q.html) + Math.max(...q.opts.map((t) => String(t).length)) > 170;
