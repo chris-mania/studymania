@@ -1,5 +1,6 @@
 /* Study Mania — app screens */
 import { TALK_KINDS, cleanTalkData } from "./talk.mjs";
+import { bunker } from "./bunker.mjs";
 import { openClean, cleanCard, cleanQuestion, hardLevel, HARD_LEVELS, drillPick, addDays, daysBetween, niceDate, buildLessons, planFor, lessonsAndPlan, isTricky, pickThrowbacks, secondReminderHour, mergeMissed, mastery, needsRetest, needScore, parseBest, GAME_KINDS } from "./shared.mjs";
 import { localApi, hasGuestData, guestExport, clearGuest } from "./local.mjs";
 import { BOSSES, STAGES, bossSVG, projSVG } from "./boss.mjs";
@@ -4156,7 +4157,10 @@ const GAMES = [
   ["match", "Match Rush", "Beat the clock. Match terms to meanings. Every cleared board adds 8 seconds, every wrong pair costs 3.", "pairs"],
   ["sort", "Sort It", "The look-alike stuff from your \"A vs B\" cards. Sort each example into the right term.", "%"],
   ["tf", "True or False Blitz", "60 seconds. Does this term mean this? Tap, or use the arrow keys. Wrong answers cost a point.", "pts"],
+  ["bunker", "Bunker Defense", "Aliens are running at your bunker. Tap to shoot. Out of ammo? Answer questions to reload, fast. Wrong answers jam the gun.", "kills"],
 ];
+// Bunker Defense saves its best as wave * 1000 + kills, so a later wave always beats more kills on an earlier one.
+const fmtScore = (k, v) => (k === "bunker" ? `Wave ${Math.floor(v / 1000)} (${plural(v % 1000, "kill")})` : `${v} ${GAMES.find((g) => g[0] === k)?.[3] || ""}`);
 // Boss Battle needs a hatched Maniac. Eggs see how many study days are left to unlock it.
 function bossLock() {
   const p = myPet();
@@ -4218,14 +4222,14 @@ route(/^\/games\/([\w-]+)$/, async (id) => {
         ${box(gameWordsKey(id), "🎯 What first?", opt("data-gw", "hard", ord, "Hardest first", "missed & weak words") + opt("data-gw", "mix", ord, "Random", "any word in the set, no repeats until you've seen them"))}
       </div>`;
     })()}
-    <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
-      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊" }[k]}</span><b>${n}${k === "boss" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Learn 4+ words, or pick \"Every word\" above.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${best(k)} ${u}` : "Not played yet"}</span></a>`; }).join("")}</div>
+    <div class="ggrid">${GAMES.map(([k, n, desc, u]) => { const lock = k === "boss" || k === "bunker" ? bossLock() : null; const off = !!lock || (k === "sort" && !sets.length) || (k !== "sort" && d.cards.length < 4);
+      return `<a class="gtile ${off ? "off" : ""} ${k === "boss" ? "gboss" : ""} ${k === "bunker" ? "gbunker" : ""}" href="${off ? "#/games/" + id : `#/game/${id}/${k}`}"><span class="gico" aria-hidden="true">${{ fall: "🌧", match: "🧩", sort: "🗂", tf: "⚡", boss: "🥊", bunker: "🛡️" }[k]}</span><b>${n}${k === "bunker" ? ` <span class="pill acc">New</span>` : ""}</b><span>${lock || (off ? (k === "sort" ? (sortSets({ ...d, cards: d.cards }).length || d.allCount === d.cards.length ? "Needs \"A vs B\" cards you've learned." : "Unlocks once you learn an \"A vs B\" card.") : "Learn 4+ words, or pick \"Every word\" above.") : desc)}</span><span class="best">${best(k) != null ? `Best: ${fmtScore(k, best(k))}` : "Not played yet"}</span></a>`; }).join("")}</div>
   </div>`;
   app.querySelectorAll("[data-gs]").forEach((b) => (b.onclick = () => { store.set(gameSrcKey(id), b.dataset.gs); render(); }));
   app.querySelectorAll("[data-gw]").forEach((b) => (b.onclick = () => { store.set(gameWordsKey(id), b.dataset.gw); render(); }));
 });
 let GAME_TOK = null;
-route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
+route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) => {
   setCurClass(id);
   let d;
   try { d = learnedOnly(await loadCourse(id)); } catch (e) { toast(e.message); return go("/"); }
@@ -4233,13 +4237,13 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
   const gw = gameWords(d);
   if (gw.length < 4 && kind !== "sort") { toast("Learn a few more words first, or pick \"Every word in the class\"."); return go(`/games/${id}`); }
   const G = { dead: false, missed: [], right: [], raf: 0, to: 0 };
-  const stop = () => { G.dead = true; cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
+  const stop = () => { G.dead = true; G.stopBunker?.(); cancelAnimationFrame(G.raf); clearTimeout(G.to); clearInterval(G.tick); if (G.key) document.removeEventListener("keydown", G.key); };
   const here = location.hash, tok = (GAME_TOK = {}); // a newer game (even of the same kind) retires this one
   const alive = () => { if (location.hash !== here || GAME_TOK !== tok) { stop(); return false; } return !G.dead; };
   const meta = GAMES.find((g) => g[0] === kind);
   const hud = (right) => `<div class="sess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><div class="hud">${right}</div></div>${classTag(d.course)}<div class="kicker">${meta[1]}</div>`;
   const distract = (k, n) => shuffle(gw.filter((x) => x.id !== k.id && x.term !== k.term)).slice(0, n);
-  const over = async (score, higherBetter = true, head = "") => {
+  const over = async (score, higherBetter = true, head = "", xpBasis = score) => {
     stop();
     const key = `sm-game-${kind}-${id}`, acctPrev = parseBest(d.course.games)[kind], locPrev = store.get(key, null);
     const prev = acctPrev == null ? locPrev : locPrev == null ? acctPrev : Math.max(acctPrev, locPrev);
@@ -4253,13 +4257,13 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
     // Games are fast, so misses are NOT saved on their own: you pick which ones (if any) go to your missed words.
     // Right answers still count toward how well you know each word.
     const results = practiceResults(d, [...new Set(G.right.map(parentId))], []);
-    const coins = gameXp(score);
+    const coins = gameXp(xpBasis);
     await saveRound({ course_id: id, kind: "review", results, xp: coins, streak: false, counts: G.right.length + G.missed.length >= 5 });
     const uniq = missIds.map((cid) => d.cards.find((k) => k.id === cid)).filter(Boolean);
     const already = new Set(missedList(d));
     app.innerHTML = `<div class="sess"><div class="cele">
       ${head || `<div class="big-emoji">${isBest && prev != null ? "🏆" : "🎮"}</div>`}
-      <h1>${score} ${meta[3]}</h1>${coins ? `<p class="coinsline">🪙 +${coins} coins · ⚡ +${coins} XP</p>` : `<p class="muted small">Today's game coins are maxed out. Lessons still earn coins.</p>`}<p class="muted">${isBest && prev != null ? "New best!" : prev != null ? `Best: ${Math.max(prev, score)} ${meta[3]}` : "First game!"}</p>
+      <h1>${kind === "bunker" ? `Wave ${Math.floor(score / 1000)} · ${plural(score % 1000, "kill")}` : `${score} ${meta[3]}`}</h1>${coins ? `<p class="coinsline">🪙 +${coins} coins · ⚡ +${coins} XP</p>` : `<p class="muted small">Today's game coins are maxed out. Lessons still earn coins.</p>`}<p class="muted">${isBest && prev != null ? "New best!" : prev != null ? `Best: ${fmtScore(kind, Math.max(prev, score))}` : "First game!"}</p>
       ${uniq.length ? `<div class="stack" style="gap:8px;text-align:left;width:100%">
         <div class="kicker">You missed ${plural(uniq.length, "word")}</div>
         <p class="muted small" style="margin:0">Tick the ones you really didn't know to add them to your missed words. Tap a word to see its card.</p>
@@ -4360,6 +4364,44 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss)$/, async (id, kind) => {
     spawn(); G.raf = requestAnimationFrame(tick);
   }
 
+  if (kind === "bunker") {
+    if (bossLock() || gw.length < 4) { toast(bossLock() || "Needs at least 4 words."); return go(`/games/${id}`); }
+    // Bunker Defense: questions are a mix of your words (meaning / which term / example) and practice-exam questions.
+    // Long questions (big examples) come up less often, and aliens slow down while one is on screen.
+    const words = gw, pick = () => { if (!G.bag?.length) G.bag = gamePick(d, Math.min(40, words.length), words); return G.bag.shift(); };
+    const plainLen = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
+    const examQs = (d.questions || []).filter((q) => Array.isArray(q.choices) && q.choices.length >= 3);
+    let sinceLong = 9;
+    const wordQ = (k) => {
+      if (k.parent) { const others = shuffle(words.filter((x) => x.term !== k.term)).slice(0, 3).map((x) => x.term); return { k, html: `Which term fits?<span class="sub">${esc(k.simple)}</span>`, opts: shuffle([k.term, ...others]), ans: k.term }; }
+      const r = Math.random();
+      try { return r < 0.45 ? meaningQ(d, k) : r < 0.75 ? termQ(d, k) : exampleQ(d, k); } catch { return termQ(d, k); }
+    };
+    const nextQ = () => {
+      for (let tries = 0; tries < 6; tries++) {
+        let q = examQs.length && Math.random() < 0.3 ? (() => { const x = examQs[Math.floor(Math.random() * examQs.length)]; return aiQ(x); })() : wordQ(pick());
+        if (!q || !q.opts || q.opts.length < 2) continue;
+        q.opts = q.opts.slice(0, 4); if (!q.opts.includes(q.ans)) continue;
+        q.long = plainLen(q.html) + Math.max(...q.opts.map((t) => String(t).length)) > 170;
+        if (q.long && sinceLong < 5 && tries < 5) continue; // not too many long ones
+        sinceLong = q.long ? 0 : sinceLong + 1;
+        return q;
+      }
+      return wordQ(pick());
+    };
+    const examGraded = [];
+    const pet = myPet(), petSrc = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(petSVG(pet, { size: 300, anim: false, wear: { hat: "army" } }).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '));
+    app.innerHTML = `<div class="sess bdsess"><div class="ghud"><a class="btn ghost small" href="#/games/${id}" id="gback">‹ Games</a><span class="bd-title">🛡️ Bunker Defense</span></div><div id="bdroot"></div></div>`;
+    G.stopBunker = bunker($("bdroot"), {
+      petSrc, sprite: "/img/bunker-alien.webp", frames: 14, fw: 123, fh: 180, sound: store.get("sm-sound", true), buzz, alive,
+      nextQ, onAnswer: (q, ok) => { if (q.k) (ok ? G.right : G.missed).push(q.k); else if (q.qid) examGraded.push({ q, ok, pick: null }); },
+      onEnd: ({ wave, kills }) => {
+        if (examGraded.some((g) => !g.ok)) examMissSave(id, examGraded);
+        over(wave * 1000 + kills, true, `<div class="big-emoji">🛡️</div>`, kills * 6 + (wave - 1) * 25);
+      },
+    });
+    return;
+  }
   if (kind === "boss") {
     if (bossLock() || gw.length < 4) { toast(bossLock() || "Needs at least 4 words."); return go(`/games/${id}`); }
     // Boss Battle: your Maniac vs a random boss. Right = you hit (fast = critical), wrong or time up = it hits you

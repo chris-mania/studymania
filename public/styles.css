@@ -1751,3 +1751,43 @@ button.lbrow{width:100%;border:0;text-align:left;color:inherit;font:inherit;curs
 .lpad{padding-bottom:90px}
 .needopt.wide{grid-column:1/-1}
 .needpair{margin-top:12px}
+/* ---------- 🛡️ Bunker Defense ---------- */
+.bdsess{display:flex;flex-direction:column;height:calc(100dvh - 24px);max-height:980px;gap:6px;padding-bottom:6px}
+.bdsess .ghud{flex:none}.bd-title{font-weight:900;font-size:15px;letter-spacing:.02em}
+#bdroot{flex:1;min-height:0;display:flex}
+.bd{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0;user-select:none;-webkit-user-select:none}
+.bd-hud{flex:none;display:flex;align-items:center;gap:10px;background:#11151c;color:#e8edf5;border-radius:12px;padding:7px 10px;font-size:13px;font-weight:700;letter-spacing:.03em}
+.bd-hud b{font-size:15px}.bd-k{color:#a8f59a}
+.bd-hp{display:flex;gap:3px;margin-left:auto}.bd-hp i{width:12px;height:12px;border-radius:3px;background:#3a2226;border:1px solid #5a3036}.bd-hp i.on{background:#ff5a4a;border-color:#ff8a7a;box-shadow:0 0 6px rgba(255,90,74,.6)}
+.bd-ammo{display:flex;align-items:center;gap:5px;background:#1d232d;border-radius:9px;padding:3px 8px;color:#ffd36a}
+.bd-ammo i{font-style:normal;letter-spacing:-1px;color:#e7b84a;font-size:12px}
+.bd-ammo.empty{color:#ff6b5b;background:#3a1d20}
+.bd-ammo.shake{animation:bdshake .35s}
+@keyframes bdshake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.bd-field{position:relative;flex:55 1 0;min-height:220px;border-radius:14px;overflow:hidden;background:#0b0b14;touch-action:none}
+.bd-field canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.bd-skip{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.bd-term{position:relative;flex:45 1 0;min-height:200px;display:flex;flex-direction:column;gap:8px;background:#141a22;color:#e8edf5;border:2px solid #263241;border-radius:14px;padding:10px;transition:border-color .2s,box-shadow .2s;overflow:auto}
+.bd-term.off{opacity:.35;pointer-events:none}
+.bd-term.good{animation:bdgood .5s}.bd-term.bad{animation:bdbad .5s}
+@keyframes bdgood{0%{border-color:#4be37a;box-shadow:0 0 0 4px rgba(75,227,122,.35)}100%{border-color:#263241;box-shadow:none}}
+@keyframes bdbad{0%{border-color:#ff5a4a;box-shadow:0 0 0 4px rgba(255,90,74,.4)}100%{border-color:#263241;box-shadow:none}}
+.bd-term.nudge{animation:bdnudge .5s}
+@keyframes bdnudge{0%,100%{transform:none}30%{transform:translateY(-6px);border-color:#ffd36a}60%{transform:translateY(2px)}}
+.bd-top{display:flex;justify-content:space-between;align-items:center}
+.bd-tag{font-size:11px;font-weight:800;letter-spacing:.14em;color:#7d8da3}
+.bd-streak{font-size:12.5px;font-weight:800;color:#ffd36a}
+.bd-q{font-size:16px;font-weight:700;line-height:1.35}.bd-q .sub{display:block;font-weight:500;font-size:14.5px;color:#c4cfdd;margin-top:4px}
+.bd-q.long{font-size:14.5px}.bd-q.long .sub{font-size:13.5px}
+.bd-opts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:auto}
+.bd-opt{background:#1e2733;color:#eef3fa;border:1.5px solid #314052;border-radius:12px;padding:10px 9px;font:inherit;font-size:14px;font-weight:700;line-height:1.25;text-align:left;cursor:pointer;min-height:48px}
+.bd-opt:active{transform:scale(.98)}
+.bd-opt.ok{background:#1f5a34;border-color:#4be37a}.bd-opt.no{background:#5a1f24;border-color:#ff5a4a}
+.bd-opt:disabled{cursor:default}
+.bd-jam{display:none;position:absolute;inset:auto 10px 10px 10px;background:rgba(40,8,10,.9);border:1.5px solid #ff5a4a;border-radius:10px;padding:6px 10px;color:#ffb4aa;font-size:13px}
+.bd-jam i{display:block;height:4px;background:#ff5a4a;border-radius:2px;margin-top:4px;animation:bdjam 1.5s linear forwards}
+.bd-term.jammed .bd-jam{display:block}
+@keyframes bdjam{from{width:100%}to{width:0}}
+.gtile.gbunker{background:linear-gradient(135deg,#1d2a1a,#2b1f2e);color:#eef5e8;border-color:#4f5d34}
+.gtile.gbunker span{color:#cdd8c4}.gtile.gbunker .best{color:#a8f59a}
+@media (min-width:700px){.bd-opt{font-size:15px}.bd-q{font-size:17px}}
