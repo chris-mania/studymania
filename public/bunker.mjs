@@ -109,7 +109,7 @@ export function bunker(root, o) {
     const p = P(a.z), y = horizon() + (wallTop() + H * 0.05 - horizon()) * p;
     const h = (H * 0.035 + H * 0.62 * p) * TYPES[a.type].size;
     let x = W / 2 + a.lane * (W * 0.05 + W * 0.40 * p) + Math.sin(S.t * 2 + a.seed) * 4 * p;
-    if (a.z > 0.8 && wreck.sx) { const k = (a.z - 0.8) / 0.2; x = x * (1 - k) + wreck.sx * k; } // they pour out of the wreck
+    if (a.z > 0.8 && a.ox != null) { const k = (a.z - 0.8) / 0.2; x = x * (1 - k) + W * a.ox * k; } // they come from a random spot along the back
     return { x, y, h, w: h * (SHEETS.run.fw / SHEETS.run.fh), p };
   };
 
@@ -120,9 +120,11 @@ export function bunker(root, o) {
     const r = Math.random(), w = S.wave;
     const split = w >= 20 ? 0.14 : w >= 18 ? 0.07 : 0;
     const type = r < split ? "splitter" : w >= 2 && r < split + Math.min(0.22, 0.08 + w * 0.025) ? "brute" : w >= 1 && r < split + Math.min(0.55, 0.2 + w * 0.06) ? "runner" : "walker";
-    const lanes = [-0.78, -0.45, -0.12, 0.2, 0.52, 0.82], used = S.aliens.filter((a) => a.z > 0.7).map((a) => a.lane);
-    const free = lanes.filter((l) => !used.includes(l)); const lane = (free.length ? free : lanes)[Math.floor(Math.random() * (free.length || lanes.length))];
-    S.aliens.push({ type, z: 1, lane, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
+    // random spot anywhere along the back (not just the ship), so you can't camp one place
+    const used = S.aliens.filter((a) => a.z > 0.7 && !a.dead).map((a) => a.ox);
+    let ox = 0.5; for (let i = 0; i < 8; i++) { ox = 0.06 + Math.random() * 0.88; if (used.every((u) => Math.abs(u - ox) > 0.14)) break; }
+    const lane = Math.max(-0.85, Math.min(0.85, (ox - 0.5) * 1.6 + (Math.random() - 0.5) * 0.5));
+    S.aliens.push({ type, z: 1, lane, ox, em: 0, hp: TYPES[type].hp, max: TYPES[type].hp, frame: Math.random() * 14, seed: Math.random() * 9, atk: 0, hitFlash: 0, dead: 0 });
   };
   const waveClear = () => {
     S.banner = { text: `WAVE ${S.wave} CLEARED`, sub: "They're getting faster…", t: 2 };
@@ -188,7 +190,7 @@ export function bunker(root, o) {
   // hit boxes come from where each alien was actually drawn (running, crouching or mid-leap)
   const hitTest = (px, py) => {
     let best = null;
-    for (const a of S.aliens) { if (a.dead || !a.box) continue; const b = a.box, pad = 10 + b.w * 0.05;
+    for (const a of S.aliens) { if (a.dead || !a.box || (a.em ?? 1) < 1) continue; const b = a.box, pad = 10 + b.w * 0.05;
       if (px > b.x0 - pad && px < b.x1 + pad && py > b.y0 - pad && py < b.y1 + pad) if (!best || (a.leap || 0) > (best.leap || 0) || a.z < best.z) best = a; }
     return best;
   };
@@ -321,6 +323,7 @@ export function bunker(root, o) {
     const w0 = q.h * 0.55 * scale;
     ctx.save();
     if (a.dead) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, a.dead - 1.05) * 3);
+    else if ((a.em ?? 1) < 1) { ctx.globalAlpha = 0.15 + a.em * 0.6; ctx.fillStyle = `rgba(140,255,110,${0.35 * (1 - a.em)})`; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.7, w0 * 0.18, 0, 0, 7); ctx.fill(); }
     if (!a.leap) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(q.x, q.y, w0 * 0.55, w0 * 0.1, 0, 0, 7); ctx.fill(); }
     const r = drawSheet(key, a.type, f, q, scale, lift);
     if (a.hitFlash > 0) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a.hitFlash * 4; drawSheet(key, a.type, f, q, scale, lift); }
@@ -470,6 +473,7 @@ export function bunker(root, o) {
         const T = TYPES[a.type];
         if (a.dead) { a.dead += dt; continue; }
         a.hitFlash = Math.max(0, a.hitFlash - dt);
+        if (a.em != null && a.em < 1) { if (a.em === 0) { burst(project(a), 10, "#8fe36a"); a.em = 0.001; } a.em = Math.min(1, a.em + dt / 0.9); } // still coming out of the ground: can't be shot yet
         const stopZ = T.boss ? 0.2 : 0; // the Titan stops a little way out so you can still see all of it
         if (a.z > stopZ) { a.z = Math.max(stopZ, a.z - (dt / T.travel) * speedMul() * slow * read); a.frame += dt * 16 * T.anim * slow; }
         else if (!S.over && T.boss) { a.frame += dt * 10 * slow; a.atk += dt * slow;
