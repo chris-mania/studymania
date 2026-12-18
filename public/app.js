@@ -4414,7 +4414,7 @@ route(/^\/game\/([\w-]+)\/(fall|match|sort|tf|boss|bunker)$/, async (id, kind) =
     // Long questions (big examples) come up less often, and aliens slow down while one is on screen.
     const words = gw, pick = () => { if (!G.bag?.length) G.bag = gamePick(d, Math.min(40, words.length), words); return G.bag.shift(); };
     const plainLen = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
-    const allExam = (d.questions || []).filter((q) => Array.isArray(q.choices) && q.choices.length >= 3);
+    const allExam = (d.questions || []).filter((q) => Array.isArray(q.choices) && q.choices.length >= 2 && q.choices[q.answer] != null);
     // If you've added question batches, pick which ones first (all checked by default = a random mix of everything).
     const ORIG = "Original", bnames = batchNames(allExam);
     if (bnames.length && bdPick?.id !== id) {
